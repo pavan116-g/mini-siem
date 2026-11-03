@@ -108,6 +108,10 @@ services:
     container_name: dashboard
     environment:
       - OPENSEARCH_URL=http://opensearch:9200
+    volumes:
+      # edit the frontend and just refresh the browser (no rebuild)
+      - ./dashboard/static:/app/static:ro
+      - ./dashboard/app:/app/app:ro
     ports:
       - "127.0.0.1:8080:8080"              # web UI, localhost only
     depends_on:

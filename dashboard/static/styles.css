@@ -55,6 +55,10 @@ main { padding: 20px; max-width: 1400px; margin: 0 auto; display: flex; flex-dir
 
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
+/* fixed-height box so Chart.js (responsive, no aspect ratio) can't grow forever */
+.chartbox { position: relative; height: 240px; }
+.chartbox canvas { position: absolute; inset: 0; }
+
 /* bar lists (top IPs / users) */
 .barlist { display: flex; flex-direction: column; gap: 7px; }
 .barrow { display: grid; grid-template-columns: 140px 1fr 48px; align-items: center; gap: 10px; font-size: 13px; }
