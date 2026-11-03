@@ -9,7 +9,7 @@ localhost only. See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full design and t
 stage plan.
 
 > **Not production software.** The local-dev setup deliberately turns off the
-> OpenSearch security plugin (see Stage 1 when it lands). That is safe only because
+> OpenSearch security plugin (see Stage 1). That is safe only because
 > nothing binds to a public interface.
 
 ## Progress
@@ -17,10 +17,10 @@ stage plan.
 | # | Stage | Status |
 |---|---|---|
 | 0 | Setup: Docker + Compose, Git repo, `vm.max_map_count` | ✅ done |
-| 1 | Storage: OpenSearch + Dashboards in Compose | ⬜ next |
-| 2 | Ingestion: Fluent Bit shipping host logs | ⬜ |
-| 3 | Parsing: parsers + index template | ⬜ |
-| 4 | Lab: KVM Ubuntu Server VM, UFW logging, forwarding | ⬜ |
+| 1 | Storage: OpenSearch + Dashboards in Compose | ✅ done |
+| 2 | Ingestion: Fluent Bit shipping host logs | ✅ done |
+| 3 | Parsing: parsers + index template | ✅ done |
+| 4 | Lab: KVM Ubuntu Server VM, UFW logging, forwarding | ⬜ next |
 | 5 | Detection: Python detector, rules R001–R007 | ⬜ |
 | 6 | Enrichment (optional): GeoIP + IP blocklist, R008 | ⬜ |
 | 7 | Dashboard: FastAPI API + static frontend | ⬜ |
@@ -142,3 +142,249 @@ cp .env.example .env
 The root filesystem is at 84% used with ~29 GB free. An Ubuntu Server KVM guest wants
 roughly 15–20 GB once installed and updated, so free up some space before Stage 4 or
 give the VM a small disk.
+
+---
+
+## Stage 1 — Storage
+
+### What this stage adds
+
+| File | What it does |
+|---|---|
+| `docker-compose.yml` | Defines the stack. For now: `opensearch` (stores and searches events) and `opensearch-dashboards` (a web UI for poking at the data while developing). |
+| `.env` | Your local copy of `.env.example`. Compose reads it automatically; `OPENSEARCH_JAVA_OPTS` sets the heap. |
+
+Key choices in the compose file:
+
+- **Pinned images**: `opensearchproject/opensearch:3.8.0` and `opensearch-dashboards:3.8.0`. The two versions must match.
+- **`discovery.type=single-node`**: one node, so it does not go looking for a cluster.
+- **Heap capped at 1 GiB** through `OPENSEARCH_JAVA_OPTS` in `.env`. The container uses about 1.7 GiB in total, because the JVM needs memory beyond the heap.
+- **`bootstrap.memory_lock` + `memlock` ulimit**: keeps the heap out of swap, which would make it very slow.
+- **Ports bound to `127.0.0.1` only**: other machines on your network cannot reach 9200 or 5601.
+- **Security plugin disabled (dev only)**: no TLS and no login, so curl and the later Python services stay simple. This is safe **only** because of the localhost binding above. Never publish these ports on `0.0.0.0`.
+- **Named volume `opensearch-data`**: indices survive `docker compose down`. Only `docker compose down -v` deletes them.
+- **Healthcheck**: Dashboards waits until OpenSearch reports at least `yellow` health before it starts.
+
+### Run it
+
+```bash
+cd ~/Documents/mini-siem
+cp -n .env.example .env     # first time only
+docker compose up -d
+docker compose ps           # opensearch should show "healthy"
+```
+
+Dashboards takes about 30–60 s after OpenSearch is healthy before it loads.
+
+### Verify Stage 1 yourself
+
+```bash
+# 1. OpenSearch answers with cluster info (look for "number" : "3.8.0")
+curl http://localhost:9200
+
+# 2. Cluster health is green (or yellow), with one node
+curl 'http://localhost:9200/_cat/health?v'
+
+# 3. The heap cap took effect: expect 1073741824 (1 GiB)
+curl -s 'http://localhost:9200/_nodes/jvm?filter_path=**.heap_max_in_bytes'
+
+# 4. Both ports listen on 127.0.0.1 only, not 0.0.0.0
+ss -ltn | grep -E ':(9200|5601)\b'
+```
+
+5. Open <http://localhost:5601> in a browser. The OpenSearch Dashboards home page should load with no login prompt.
+
+### Stop / reset
+
+```bash
+docker compose stop         # pause; data kept
+docker compose down         # remove containers; data kept in the volume
+docker compose down -v      # remove containers AND all stored data
+```
+
+---
+
+## Stage 2 — Ingestion
+
+### What this stage adds
+
+| File | What it does |
+|---|---|
+| `fluent-bit/fluent-bit.conf` | Fluent Bit's config: tail `/var/log/auth.log`, add `host.name`, send each line to OpenSearch. |
+| `docker-compose.yml` | New `fluent-bit` service (`fluent/fluent-bit:5.1.3`). |
+| `.env.example` / `.env` | New `LOG_HOST_NAME` (default `pop-os`), the value written into `host.name`. |
+
+How it works:
+
+- **Input `tail`** follows `/var/log/auth.log`, where SSH, sudo and `useradd`/`usermod`/`passwd` all log on Pop!\_OS. The host's `/var/log` is mounted **read-only** at `/host/var/log`; the container cannot change your logs.
+- **Read positions** are saved in `tail.db` on the `fluent-bit-state` volume. A restart picks up where it left off instead of re-sending the whole file. On the very first run, `Read_from_Head On` sends the lines already in the file.
+- **Filter `modify`** adds `host.name` to every record, so events from the lab VM (Stage 4) can be told apart.
+- **Output `opensearch`** writes to one index per day, `logs-YYYY.MM.DD`, over plain HTTP. No credentials are needed while the security plugin is off.
+- **No ports published.** Fluent Bit only talks out to OpenSearch on the internal Compose network. Its metrics endpoint (2020) stays inside Docker.
+
+Each event is still a **raw line** at this stage:
+
+```json
+{
+  "@timestamp": "2026-11-03T06:22:45.954Z",
+  "host.name": "pop-os",
+  "log.file.path": "/host/var/log/auth.log",
+  "message": "2026-11-03T11:52:45.954528+05:30 pop-os pavanteja: mini-siem stage2 live test"
+}
+```
+
+Two known gaps, both fixed in Stage 3:
+
+- `@timestamp` is the time Fluent Bit **read** the line, not the time in the log line. The first run's backlog therefore all shares one timestamp.
+- The daily index has health **yellow**. OpenSearch wants a replica copy, and there is no second node to hold one. The Stage 3 index template sets replicas to 0, which turns it green.
+
+A note on classic `.conf` syntax: a `#` comment must sit on its own line. Text after a value on the same line becomes part of the value.
+
+### Run it
+
+```bash
+docker compose up -d
+docker compose ps            # fluent-bit should be "running"
+docker logs fluent-bit       # look for: inotify_fs_add(): ... name=/host/var/log/auth.log
+```
+
+### Verify Stage 2 yourself
+
+```bash
+# 1. A daily logs index exists and has documents
+curl 'http://localhost:9200/_cat/indices/logs-*?v'
+
+# 2. Write a test line to the auth log (no sudo needed)...
+logger -p auth.info "mini-siem test $(date +%s)"
+
+# 3. ...and a few seconds later find it in OpenSearch
+sleep 5
+curl -s 'http://localhost:9200/logs-*/_search?q=message:mini-siem&size=1&pretty'
+```
+
+4. In Dashboards, open <http://localhost:5601> → **Discover**. The `logs-*` index pattern
+   was already created (time field `@timestamp`). Pick "Last 1 hour" to see the raw lines. If
+   the pattern is ever missing, create it under **Dashboards Management → Index patterns**.
+
+Real activity shows up too. For example, `sudo true` produces `sudo` and `pam_unix` lines within seconds.
+
+If nothing arrives, first check that `docker context ls` shows `default` (see the Docker Desktop warning in Stage 0).
+
+---
+
+## Stage 3 — Parsing
+
+### What this stage adds
+
+| File | What it does |
+|---|---|
+| `fluent-bit/parsers.conf` | A regex parser that splits the syslog envelope (time, host, program, pid, message). The time **in the line** becomes the event's `@timestamp`. |
+| `fluent-bit/normalize.lua` | A Lua filter that reads the message and adds the normalized fields (`event.action`, `event.outcome`, `user.name`, `source.ip`, …). Commented, one function per log source. |
+| `fluent-bit/filters.conf` | The filter chain (parser → Lua → host.name fallback), shared by the live config and the test. |
+| `fluent-bit/fluent-bit.conf` | Now loads the parsers, includes `filters.conf`, and also tails `/var/log/ufw.log` (absent on this host; used on the VM). |
+| `fluent-bit/test/` | `sample-auth.log` (24 sample lines) + `test.conf` + `run.sh`: an offline check of the parsing, with no OpenSearch needed. |
+| `opensearch/index-templates/logs.json` | Index template for `logs-*`: field types (`source.ip` is a real `ip` type, ports are `integer`, strings are `keyword`) and **0 replicas**, so the single node is green. |
+| `opensearch/init.sh` + `opensearch-init` service | A one-shot container that loads every template on `docker compose up`, before Fluent Bit starts writing. |
+
+### How a line becomes an event
+
+```
+2026-11-03T10:00:01.000001+05:30 lab-vm sshd[2001]: Failed password for root from 192.168.122.1 port 51234 ssh2
+```
+1. **Parser** (`parsers.conf`): time → `@timestamp` `2026-11-03T04:30:01Z` (UTC), `lab-vm`, `sshd`, `2001`, rest of the message.
+2. **Lua** (`normalize.lua`): picks the `sshd` handler, matches `Failed … for … from … port …`.
+3. Result, stored in OpenSearch (the raw line stays in `message`):
+
+```json
+{ "@timestamp": "2026-11-03T04:30:01.000Z", "host.name": "lab-vm",
+  "event.source": "sshd", "event.category": "authentication",
+  "event.action": "ssh_login", "event.outcome": "failure",
+  "user.name": "root", "source.ip": "192.168.122.1", "source.port": 51234,
+  "process.name": "sshd", "process.pid": 2001 }
+```
+
+### What gets recognised
+
+| Source | Example message | `event.action` | `event.outcome` |
+|---|---|---|---|
+| sshd | `Failed password for root from IP port N ssh2` | `ssh_login` | failure |
+| sshd | `Failed password for invalid user admin from …` | `ssh_login` (+ `event.reason: invalid_user`) | failure |
+| sshd | `Invalid user admin from IP port N` | `ssh_invalid_user` (separate, so failures aren't double-counted) | failure |
+| sshd | `Accepted password\|publickey for bob from …` | `ssh_login` (+ `event.reason`: method) | success |
+| sudo | `bob : TTY=… ; USER=root ; COMMAND=…` | `sudo_command` (+ `user.effective.name`, `process.command_line`) | success |
+| sudo | `bob : 3 incorrect password attempts ; … COMMAND=…` | `sudo_command` (+ `event.reason`) | failure |
+| sudo | `pam_unix(sudo:auth): authentication failure; … user=bob` | `sudo_auth` | failure |
+| useradd | `new user: name=eve, …` / `new group: name=eve, …` | `user_created` / `group_created` | success |
+| usermod / gpasswd | `add 'eve' to group 'sudo'` / `user eve added by root to group sudo` | `user_group_added` (+ `group.name`) | success |
+| userdel | `delete user 'eve'` | `user_deleted` | success |
+| passwd | `password changed for eve` | `password_changed` | success |
+| kernel (UFW) | `[UFW BLOCK] … SRC= DST= PROTO= SPT= DPT=` | `firewall_block` (+ dest IP/port, `network.transport`) | — |
+
+Anything else (systemd-logind, polkitd, cron, …) is still stored with `@timestamp`, `host.name`,
+`process.name` and `event.source`. It just has no `event.action`.
+
+Details worth knowing:
+
+- **`message repeated N times: [ … ]`**: rsyslog collapses identical lines (`$RepeatedMsgReduction on`). The Lua script unwraps it and stores `event.repeat_count: N`, so the detector in Stage 5 can count it as N failures.
+- **Log injection**: in sshd lines the user name is attacker-controlled. A user called `x from 6.6.6.6 port 1` would fake a second "from … port". The patterns take the **last** `from IP port N`, which is the one sshd appends. The sample file includes this case.
+- **OpenSSH 9.8+** logs as `sshd-session`, and that's normalised to `event.source: sshd` too. The lab VM in Stage 4 may run a newer OpenSSH than Ubuntu 24.04's.
+- **Templates only apply to new indices.** After changing `logs.json`, today's index keeps its old mapping until tomorrow's index is created. In dev, the quick way is a reset (below).
+
+### Run it
+
+```bash
+docker compose up -d
+docker logs opensearch-init      # expect: PUT _index_template/logs ... {"acknowledged":true}
+```
+
+### Verify Stage 3 yourself
+
+```bash
+# 1. Offline: the parser handles every sample line (one JSON object per line)
+./fluent-bit/test/run.sh
+
+# 2. Index is green now (0 replicas) and the template is loaded
+curl 'http://localhost:9200/_cat/indices/logs-*?v'
+curl -s 'http://localhost:9200/_index_template/logs' | head -c 200; echo
+
+# 3. Make a real failed sudo and a fake sshd failure (192.0.2.x is a reserved test range)
+sudo -n true
+logger -p auth.info -t sshd "Failed password for root from 192.0.2.10 port 4444 ssh2"
+sleep 5
+
+# 4. Filter by source.ip (an ip field, so CIDR ranges work too)
+curl -s 'http://localhost:9200/logs-*/_search?pretty' -H 'Content-Type: application/json' \
+  -d '{"query":{"term":{"source.ip":"192.0.2.0/24"}},"_source":{"excludes":["message"]}}'
+
+# 5. Filter by user.name + event.outcome
+curl -s 'http://localhost:9200/logs-*/_search?pretty' -H 'Content-Type: application/json' \
+  -d '{"query":{"bool":{"filter":[{"term":{"user.name":"pavanteja"}},{"term":{"event.outcome":"failure"}}]}}}'
+```
+
+6. In Dashboards → **Discover** (pattern `logs-*`, "Today"), type these in the search bar:
+   - `source.ip: 192.0.2.10`
+   - `user.name: pavanteja and event.outcome: failure`
+   - `event.source: sudo`
+
+   Click a field name in the left sidebar to see its top values.
+
+### Reset after changing the template or parser (dev only)
+
+This deletes the stored events and re-reads the log files from the beginning:
+
+```bash
+docker compose stop fluent-bit && docker compose rm -f fluent-bit
+curl -X DELETE 'http://localhost:9200/logs-*'
+docker volume rm mini-siem_fluent-bit-state     # forget read positions
+docker compose up -d
+```
+
+### Heads-up: the clock was 5h30m fast at boot
+
+The first few lines of today's `auth.log` are stamped `16:06 IST`, even though the machine booted at
+about `10:36 IST`. The journal agrees: this boot "started" at 16:05. NTP fixed the clock a moment later.
+An offset of exactly +5:30 is the classic sign of **dual-booting with Windows**, which keeps the
+hardware clock in local time while Linux expects UTC. The SIEM faithfully stores what the log says, so
+those events appear in the future. If it keeps happening, the usual fix is on the Windows side
+(registry `RealTimeIsUniversal=1`). The alternative is `timedatectl set-local-rtc 1` on Linux, which
+systemd discourages. Neither is applied here.

@@ -1,0 +1,81 @@
+# Mini SIEM — Docker Compose stack.
+# Stage 1: storage (OpenSearch) + debug UI (OpenSearch Dashboards).
+# Stage 2: ingestion (Fluent Bit) shipping host logs.
+# Stage 3: parsing + index template (opensearch-init loads it at startup).
+#
+# DEV-ONLY: the OpenSearch security plugin is disabled (no TLS, no login).
+# That is acceptable ONLY because every port below is bound to 127.0.0.1,
+# so nothing outside this machine can reach these services.
+
+name: mini-siem
+
+services:
+  opensearch:
+    image: opensearchproject/opensearch:3.8.0
+    container_name: opensearch
+    environment:
+      - cluster.name=mini-siem
+      - node.name=opensearch
+      - discovery.type=single-node          # one node, no cluster discovery
+      - bootstrap.memory_lock=true          # keep the heap out of swap
+      - OPENSEARCH_JAVA_OPTS=${OPENSEARCH_JAVA_OPTS:--Xms1g -Xmx1g}
+      - DISABLE_SECURITY_PLUGIN=true        # dev-only, see header
+      - DISABLE_INSTALL_DEMO_CONFIG=true    # don't generate demo certs/users
+    ulimits:
+      memlock: { soft: -1, hard: -1 }       # required for memory_lock
+      nofile: { soft: 65536, hard: 65536 }  # Lucene opens many files
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    ports:
+      - "127.0.0.1:9200:9200"               # REST API, localhost only
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    restart: unless-stopped
+
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:3.8.0
+    container_name: opensearch-dashboards
+    environment:
+      - OPENSEARCH_HOSTS=["http://opensearch:9200"]
+      - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true   # matches the disabled backend plugin
+    ports:
+      - "127.0.0.1:5601:5601"               # web UI, localhost only
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # One-shot: loads opensearch/index-templates/*.json, then exits 0.
+  opensearch-init:
+    image: curlimages/curl:8.22.0
+    container_name: opensearch-init
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    volumes:
+      - ./opensearch/init.sh:/init/init.sh:ro
+      - ./opensearch/index-templates:/templates:ro
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    restart: "no"
+
+  fluent-bit:
+    image: fluent/fluent-bit:5.1.3
+    container_name: fluent-bit
+    environment:
+      - LOG_HOST_NAME=${LOG_HOST_NAME:-pop-os}
+    volumes:
+      - ./fluent-bit:/fluent-bit/etc:ro          # fluent-bit.conf, parsers, filters, lua
+      - /var/log:/host/var/log:ro           # host logs, read-only
+      - fluent-bit-state:/fluent-bit/state  # tail read positions
+    # No ports published yet. Stage 4 opens 24224 (forward) for the lab VM.
+    depends_on:
+      opensearch-init:
+        condition: service_completed_successfully   # template exists before first write
+    restart: unless-stopped
+
+volumes:
+  opensearch-data:                          # indices survive `docker compose down`
+  fluent-bit-state:                         # Fluent Bit's file read positions

@@ -1,0 +1,24 @@
+2026-11-03T10:00:01.000001+05:30 lab-vm sshd[2001]: Failed password for root from 192.168.122.1 port 51234 ssh2
+2026-11-03T10:00:02.000002+05:30 lab-vm sshd[2002]: Invalid user admin from 192.168.122.1 port 51240
+2026-11-03T10:00:02.500000+05:30 lab-vm sshd[2002]: Failed password for invalid user admin from 192.168.122.1 port 51240 ssh2
+2026-11-03T10:00:03.000003+05:30 lab-vm sshd[2003]: message repeated 2 times: [ Failed password for root from 192.168.122.1 port 51234 ssh2]
+2026-11-03T10:00:04.000004+05:30 lab-vm sshd[2004]: Accepted password for bob from 192.168.122.1 port 51300 ssh2
+2026-11-03T10:00:05.000005+05:30 lab-vm sshd-session[2005]: Accepted publickey for root from 192.168.122.1 port 51310 ssh2: ED25519 SHA256:abcdefghijklmnop
+2026-11-03T10:00:06.000006+05:30 lab-vm sshd[2006]: Failed password for invalid user x from 6.6.6.6 port 1 from 192.168.122.1 port 51320 ssh2
+2026-11-03T10:00:07.000007+05:30 lab-vm sshd[2007]: Failed password for root from 2001:db8::1 port 40000 ssh2
+2026-11-03T10:00:08.000008+05:30 lab-vm sshd[2008]: Connection closed by authenticating user root 192.168.122.1 port 51234 [preauth]
+2026-11-03T10:01:00.000000+05:30 lab-vm sudo:      bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/apt update
+2026-11-03T10:01:01.000000+05:30 lab-vm sudo:      bob : 3 incorrect password attempts ; TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
+2026-11-03T10:01:02.000000+05:30 lab-vm sudo: pavanteja : a password is required ; PWD=/home/pavanteja ; USER=root ; COMMAND=/usr/bin/true
+2026-11-03T10:01:03.000000+05:30 lab-vm sudo: pam_unix(sudo:auth): authentication failure; logname=bob uid=1001 euid=0 tty=/dev/pts/0 ruser=bob rhost=  user=bob
+2026-11-03T10:02:00.000000+05:30 lab-vm useradd[3001]: new group: name=eve, GID=1002
+2026-11-03T10:02:00.100000+05:30 lab-vm useradd[3001]: new user: name=eve, UID=1002, GID=1002, home=/home/eve, shell=/bin/bash, from=/dev/pts/0
+2026-11-03T10:02:01.000000+05:30 lab-vm usermod[3002]: add 'eve' to group 'sudo'
+2026-11-03T10:02:01.000100+05:30 lab-vm usermod[3002]: add 'eve' to shadow group 'sudo'
+2026-11-03T10:02:02.000000+05:30 lab-vm gpasswd[3003]: user eve added by root to group adm
+2026-11-03T10:02:03.000000+05:30 lab-vm passwd[3004]: pam_unix(passwd:chauthtok): password changed for eve
+2026-11-03T10:02:04.000000+05:30 lab-vm userdel[3005]: delete user 'eve'
+2026-11-03T10:03:00.000000+05:30 lab-vm kernel: [ 1234.567890] [UFW BLOCK] IN=enp1s0 OUT= MAC=52:54:00:aa:bb:cc:52:54:00:dd:ee:ff:08:00 SRC=192.168.122.1 DST=192.168.122.15 LEN=44 TOS=0x00 PREC=0x00 TTL=42 ID=1234 PROTO=TCP SPT=61000 DPT=3389 WINDOW=1024 RES=0x00 SYN URGP=0
+2026-11-03T10:03:01.000000+05:30 lab-vm kernel: [UFW ALLOW] IN=enp1s0 OUT= SRC=192.168.122.1 DST=192.168.122.15 PROTO=UDP SPT=5353 DPT=5353 LEN=100
+2026-11-03T10:04:00.000000+05:30 lab-vm systemd-logind[982]: New session 5 of user bob.
+this line has no syslog envelope at all
