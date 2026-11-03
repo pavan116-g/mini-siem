@@ -15,8 +15,8 @@ How to run and verify finished stages: [README.md](../README.md).
 | 4 | Lab | KVM Ubuntu Server VM, SSH, UFW logging, forwarding | ✅ done |
 | 5 | Detection | Python detector (threshold/sequence/match), rules R001–R007, `alerts` index | ✅ done |
 | 6 | Enrichment (optional) | GeoIP (DB-IP Lite), IP blocklist, rule R008 | ⬜ next |
-| 7 | Dashboard | FastAPI API + static HTML/JS + Chart.js | ⬜ |
-| 8 | Notifications + triage | Telegram or email alerts, acknowledge/close | ⬜ |
+| 7 | Dashboard | FastAPI API + static HTML/JS + Chart.js | ✅ done |
+| 8 | Notifications + triage | Telegram or email alerts, acknowledge/close | ⬜ next |
 | 9 | Demo + docs | One-command attack demo, README, architecture notes | ⬜ |
 
 ```
@@ -93,7 +93,7 @@ Fluent Bit  ──►  OpenSearch  ◄──  Detection engine (Python)
   a free IP blocklist (`threat.matched`), and rule R008.
 - **Done when:** events show a country; blocklisted IPs are flagged.
 
-### Stage 7 — Dashboard ⬜
+### Stage 7 — Dashboard ✅
 
 - **Goal:** the custom web UI for the demo.
 - **Built:** `dashboard/` FastAPI app (API + serves static HTML/CSS/JS with Chart.js).
@@ -102,7 +102,7 @@ Fluent Bit  ──►  OpenSearch  ◄──  Detection engine (Python)
   table, alert detail view with related events. Auto-refresh every 10–30 s.
 - **Done when:** all "must have" panels work against live data.
 
-### Stage 8 — Notifications + triage ⬜
+### Stage 8 — Notifications + triage ⬜ next
 
 - **Goal:** get told about serious alerts and track their handling.
 - **Built:** notifiers in `detector/notifiers/` (Telegram bot or SMTP email) for high and

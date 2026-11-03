@@ -23,8 +23,8 @@ stage plan.
 | 4 | Lab: KVM Ubuntu Server VM, UFW logging, forwarding | ✅ done |
 | 5 | Detection: Python detector, rules R001–R007 | ✅ done |
 | 6 | Enrichment (optional): GeoIP + IP blocklist, R008 | ⬜ next |
-| 7 | Dashboard: FastAPI API + static frontend | ⬜ |
-| 8 | Notifications + triage | ⬜ |
+| 7 | Dashboard: FastAPI API + static frontend | ✅ done |
+| 8 | Notifications + triage | ⬜ next |
 | 9 | Demo + docs | ⬜ |
 
 ---
@@ -528,3 +528,60 @@ Discover. The full alert UI is Stage 7.
 
 `DETECTOR_POLL_INTERVAL` and `DETECTOR_LOG_LEVEL` in `.env`. Per-rule `window`,
 `threshold` and `dedup` live in each YAML file; set `enabled: false` to turn one off.
+
+---
+
+## Stage 7 — Dashboard
+
+A custom web dashboard at **<http://localhost:8080>**: a FastAPI backend that
+queries OpenSearch, serving a static Chart.js frontend (no build step).
+
+### What this stage adds
+
+| File | What it does |
+|---|---|
+| `dashboard/app/main.py` | FastAPI app: the `/api/*` endpoints + serves the frontend. |
+| `dashboard/app/queries.py` | All OpenSearch query builders (overview, events, alerts, detail). |
+| `dashboard/app/osclient.py` | Minimal OpenSearch client (search / get / update). |
+| `dashboard/static/` | `index.html`, `styles.css`, `app.js`, and a vendored `chart.umd.min.js` (works offline). |
+| `dashboard/Dockerfile` + `requirements.txt` | FastAPI + uvicorn + requests. |
+| `docker-compose.yml` | New `dashboard` service on `127.0.0.1:8080`. |
+
+### Panels (all "must have" items from the spec)
+
+- Stat cards: total events, failed vs successful logins, open alerts.
+- **Event volume over time** (stacked bars, failure/success/other), range **15m / 1h / 24h / 7d**.
+- **Open alerts by severity** (doughnut).
+- **Top source IPs** and **top users**.
+- **Recent alerts** list (filter by status/severity), click → **detail drawer** with the alert's
+  related raw events and **Acknowledge / Close / Reopen** buttons.
+- **Searchable events table** (host, source IP, user, action, outcome, message text; paged).
+- **Auto-refresh** every 15s (toggle + countdown), manual refresh, and a **dark/light** toggle.
+
+### API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/overview?range=` | cards, volume series, severity counts, top IPs/users |
+| `GET /api/events?range=&host=&source_ip=&user=&action=&outcome=&q=&from=&size=` | events table |
+| `GET /api/alerts?status=&severity=&size=` | alerts list (`status=open` = new+acknowledged) |
+| `GET /api/alerts/{id}` | one alert + related events |
+| `POST /api/alerts/{id}/status?status=` | set `new`/`acknowledged`/`closed` |
+| `GET /api/filters` | distinct hosts/actions for the table dropdowns |
+
+### Run it
+
+```bash
+docker compose up -d --build dashboard
+```
+Open <http://localhost:8080>. (Bound to localhost only.)
+
+### Verify Stage 7 yourself
+
+```bash
+curl -s 'http://localhost:8080/api/overview?range=24h' | python3 -m json.tool | head -20
+curl -s 'http://localhost:8080/api/alerts?status=open&size=5' | python3 -m json.tool
+```
+Then in the browser: generate an attack (`hydra ... ssh://192.168.122.15`), watch the
+volume chart spike and a new alert appear within ~15s, click it, and **Acknowledge** it —
+the status sticks even after the next detector cycle.
