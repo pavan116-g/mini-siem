@@ -1,0 +1,28 @@
+{
+  "index_patterns": ["alerts"],
+  "priority": 100,
+  "_meta": { "description": "Mini SIEM alerts written by the detector (Stage 5)." },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "properties": {
+        "@timestamp":  { "type": "date" },
+        "first_seen":  { "type": "date" },
+        "last_seen":   { "type": "date" },
+        "rule":        { "properties": { "id": { "type": "keyword" }, "name": { "type": "keyword" } } },
+        "severity":    { "type": "keyword" },
+        "status":      { "type": "keyword" },
+        "description": { "type": "text" },
+        "event_count": { "type": "integer" },
+        "dedup_key":   { "type": "keyword" },
+        "host":        { "properties": { "name": { "type": "keyword" } } },
+        "source":      { "properties": { "ip":   { "type": "ip" } } },
+        "user":        { "properties": { "name": { "type": "keyword" } } },
+        "group":       { "properties": { "name": { "type": "keyword" } } }
+      }
+    }
+  }
+}

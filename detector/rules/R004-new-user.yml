@@ -1,0 +1,12 @@
+id: R004
+name: New user created
+description: A new local user account was created.
+severity: medium
+type: match
+enabled: true
+
+window: 5m
+dedup: 1h             # don't re-alert the same new user for an hour
+filter:
+  event.action: user_created
+group_by: [user.name, host.name]

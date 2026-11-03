@@ -13,8 +13,8 @@ How to run and verify finished stages: [README.md](../README.md).
 | 2 | Ingestion | Fluent Bit 5.1.3 container shipping host logs | ✅ done |
 | 3 | Parsing | Fluent Bit parser + Lua normalizer + OpenSearch index template | ✅ done |
 | 4 | Lab | KVM Ubuntu Server VM, SSH, UFW logging, forwarding | ✅ done |
-| 5 | Detection | Python detector, rules R001–R007, `alerts` index | ⬜ next |
-| 6 | Enrichment (optional) | GeoIP (DB-IP Lite), IP blocklist, rule R008 | ⬜ |
+| 5 | Detection | Python detector (threshold/sequence/match), rules R001–R007, `alerts` index | ✅ done |
+| 6 | Enrichment (optional) | GeoIP (DB-IP Lite), IP blocklist, rule R008 | ⬜ next |
 | 7 | Dashboard | FastAPI API + static HTML/JS + Chart.js | ⬜ |
 | 8 | Notifications + triage | Telegram or email alerts, acknowledge/close | ⬜ |
 | 9 | Demo + docs | One-command attack demo, README, architecture notes | ⬜ |
@@ -77,7 +77,7 @@ Fluent Bit  ──►  OpenSearch  ◄──  Detection engine (Python)
 - **Done when:** Nmap/Hydra from the host against the VM creates parsed events.
 - **Attack tools only ever target this lab VM.**
 
-### Stage 5 — Detection ⬜ next
+### Stage 5 — Detection ✅ next
 
 - **Goal:** raise alerts automatically.
 - **Built:** `detector/` Python service (Docker container). One YAML rule per file in
@@ -86,7 +86,7 @@ Fluent Bit  ──►  OpenSearch  ◄──  Detection engine (Python)
   writes to the `alerts` index. Rules R001–R007 (see below).
 - **Done when:** brute-force and port-scan attempts create alerts automatically.
 
-### Stage 6 — Enrichment (optional) ⬜
+### Stage 6 — Enrichment (optional) ⬜ next
 
 - **Goal:** add context to events.
 - **Built:** GeoIP lookup from the free DB-IP Lite database (`source.geo.country`),

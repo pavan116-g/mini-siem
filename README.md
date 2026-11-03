@@ -21,8 +21,8 @@ stage plan.
 | 2 | Ingestion: Fluent Bit shipping host logs | ✅ done |
 | 3 | Parsing: parsers + index template | ✅ done |
 | 4 | Lab: KVM Ubuntu Server VM, UFW logging, forwarding | ✅ done |
-| 5 | Detection: Python detector, rules R001–R007 | ⬜ next |
-| 6 | Enrichment (optional): GeoIP + IP blocklist, R008 | ⬜ |
+| 5 | Detection: Python detector, rules R001–R007 | ✅ done |
+| 6 | Enrichment (optional): GeoIP + IP blocklist, R008 | ⬜ next |
 | 7 | Dashboard: FastAPI API + static frontend | ⬜ |
 | 8 | Notifications + triage | ⬜ |
 | 9 | Demo + docs | ⬜ |
@@ -436,3 +436,95 @@ In Dashboards (Discover, **Today**): `host.name: lab-vm`, `event.action: firewal
 `user.name: alice and event.outcome: failure`.
 
 > **Attack tools point only at the lab VM.** Never scan or brute-force machines you don't own.
+
+---
+
+## Stage 5 — Detection
+
+A Python service that polls OpenSearch every 30s, evaluates the rules in
+`detector/rules/*.yml`, and writes deduplicated alerts to the `alerts` index.
+
+### What this stage adds
+
+| File | What it does |
+|---|---|
+| `detector/main.py` | Loads + validates rules, runs the poll loop, logs each alert. |
+| `detector/engine.py` | The three rule engines and the alert upsert (dedup logic). |
+| `detector/osclient.py` | Minimal OpenSearch client over `requests` (no credentials; dev stack). |
+| `detector/rules/R001–R007.yml` | One file per rule — edit and `docker compose restart detector`. |
+| `detector/Dockerfile` + `requirements.txt` | Build the service (`requests`, `PyYAML`). |
+| `opensearch/index-templates/alerts.json` | Mapping for the `alerts` index (loaded by `opensearch-init`). |
+| `docker-compose.yml` | New `detector` service. |
+
+### Rule engines
+
+| Engine | Logic | Rules |
+|---|---|---|
+| `threshold` | Count (or distinct-value **cardinality**) per group over a time window, alert at ≥ N | R001, R003 |
+| `sequence` | A first pattern reaching a threshold, then a second pattern from the same group within the window | R002 |
+| `match` | Any event matching a filter, one alert per entity; optional **off-hours** restriction | R004, R005, R006, R007 |
+
+Each rule is plain YAML, for example R001:
+
+```yaml
+id: R001
+name: SSH brute force
+severity: high
+type: threshold
+window: 2m            # look back 2 minutes
+threshold: 10         # alert at 10+
+dedup: 10m            # one alert per source IP per 10 minutes
+filter:
+  event.action: ssh_login
+  event.outcome: failure
+group_by: source.ip
+```
+
+### Deduplication, status, and counts
+
+Alerts are **upserted** with a deterministic id = `rule + group + time-bucket`,
+where the bucket is `dedup` long. Within a dedup window, repeated detections
+**refresh** the same alert (its `event_count` and `last_seen` grow); a new window
+starts a fresh alert. The upsert is scripted so it **preserves** `first_seen` and
+`status` — so acknowledging or closing an alert in the UI (Stage 8) survives the
+next detector cycle.
+
+Alert fields: `@timestamp`, `rule.id`, `rule.name`, `severity`, `status`
+(`new`/`acknowledged`/`closed`), `description`, `event_count`, `first_seen`,
+`last_seen`, and whichever of `source.ip`, `user.name`, `group.name`, `host.name`
+apply.
+
+### Run it
+
+```bash
+docker compose up -d --build detector
+docker logs -f detector          # watch rules load and alerts fire
+```
+
+### Verify Stage 5 yourself
+
+```bash
+# 1. Generate attacks (same as Stage 4) against the lab VM
+nmap -Pn -T4 192.168.122.15
+hydra -l alice -P lab/attacks/wordlist.txt -t 4 -I ssh://192.168.122.15
+./lab/ssh.sh root 'true'                                    # R006
+./lab/ssh.sh labadmin 'sudo useradd -m carol; sudo usermod -aG sudo carol'   # R004 + R005
+
+# 2. Within ~30s, alerts appear. List them:
+curl -s 'http://localhost:9200/alerts/_search?pretty' -H 'Content-Type: application/json' \
+  -d '{"size":20,"_source":["rule.id","rule.name","severity","status","event_count","description"]}'
+```
+
+Expected: R001 (brute force), R002 (brute force → success, critical), R003 (port
+scan), R004 (new user `carol`), R005 (`carol` → sudo), R006 (root login). **R007**
+(off-hours) only fires for logins outside `09:00–18:00 Asia/Kolkata` — change the
+hours in `detector/rules/R007-off-hours-login.yml` to test it now.
+
+In Dashboards, create an index pattern `alerts` (no time field needed, or use
+`@timestamp`) under **Dashboards Management → Index patterns** to browse alerts in
+Discover. The full alert UI is Stage 7.
+
+### Tuning
+
+`DETECTOR_POLL_INTERVAL` and `DETECTOR_LOG_LEVEL` in `.env`. Per-rule `window`,
+`threshold` and `dedup` live in each YAML file; set `enabled: false` to turn one off.

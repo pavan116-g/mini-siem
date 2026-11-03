@@ -1,0 +1,14 @@
+id: R006
+name: Root login via SSH
+description: A successful SSH login as root. Direct root SSH should normally be disabled.
+severity: high
+type: match
+enabled: true
+
+window: 5m
+dedup: 30m
+filter:
+  event.action: ssh_login
+  event.outcome: success
+  user.name: root
+group_by: [source.ip, host.name]

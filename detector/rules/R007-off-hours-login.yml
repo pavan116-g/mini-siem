@@ -1,0 +1,17 @@
+id: R007
+name: Off-hours login
+description: A successful login outside configured business hours.
+severity: low
+type: match
+enabled: true
+
+window: 5m
+dedup: 1h
+filter:
+  event.action: ssh_login
+  event.outcome: success
+group_by: [user.name, source.ip, host.name]
+off_hours:            # "business" hours; anything outside is an alert
+  tz: Asia/Kolkata
+  start: "09:00"
+  end: "18:00"

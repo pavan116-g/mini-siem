@@ -1,0 +1,13 @@
+id: R005
+name: User added to privileged group
+description: A user was added to a privileged group (sudo/admin/wheel/root).
+severity: high
+type: match
+enabled: true
+
+window: 5m
+dedup: 1h
+filter:
+  event.action: user_group_added
+  group.name: [sudo, admin, wheel, root]
+group_by: [user.name, group.name, host.name]

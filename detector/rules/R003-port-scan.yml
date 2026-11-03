@@ -1,0 +1,15 @@
+id: R003
+name: Port scan
+description: One source IP hitting many distinct blocked ports quickly (UFW) - a port scan.
+severity: medium
+type: threshold
+enabled: true
+
+window: 1m
+threshold: 20         # 20+ distinct destination ports
+dedup: 10m
+count: cardinality
+cardinality_field: destination.port
+filter:
+  event.action: firewall_block
+group_by: source.ip

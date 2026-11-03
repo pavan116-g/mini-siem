@@ -3,6 +3,7 @@
 # Stage 2: ingestion (Fluent Bit) shipping host logs.
 # Stage 3: parsing + index template (opensearch-init loads it at startup).
 # Stage 4: Fluent Bit also receives the lab VM's logs on the libvirt bridge.
+# Stage 5: detector service evaluates rules and writes alerts.
 #
 # DEV-ONLY: the OpenSearch security plugin is disabled (no TLS, no login).
 # That is acceptable ONLY because every port below is bound to 127.0.0.1
@@ -80,6 +81,23 @@ services:
     depends_on:
       opensearch-init:
         condition: service_completed_successfully   # template exists before first write
+    restart: unless-stopped
+
+  # Stage 5: polls OpenSearch, evaluates detector/rules/*.yml, writes to `alerts`.
+  detector:
+    build: ./detector
+    image: mini-siem/detector:0.5
+    container_name: detector
+    environment:
+      - OPENSEARCH_URL=http://opensearch:9200
+      - POLL_INTERVAL=${DETECTOR_POLL_INTERVAL:-30}
+      - LOG_LEVEL=${DETECTOR_LOG_LEVEL:-INFO}
+    volumes:
+      # edit rules and `docker compose restart detector` - no rebuild needed
+      - ./detector/rules:/app/rules:ro
+    depends_on:
+      opensearch-init:
+        condition: service_completed_successfully   # alerts template exists first
     restart: unless-stopped
 
 volumes:

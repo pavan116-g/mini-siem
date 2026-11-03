@@ -1,0 +1,14 @@
+id: R001
+name: SSH brute force
+description: Many failed SSH logins from a single source IP in a short time.
+severity: high
+type: threshold
+enabled: true
+
+window: 2m            # look back over the last 2 minutes
+threshold: 10         # alert at 10 or more
+dedup: 10m            # one alert per source IP per 10 minutes
+filter:
+  event.action: ssh_login
+  event.outcome: failure
+group_by: source.ip

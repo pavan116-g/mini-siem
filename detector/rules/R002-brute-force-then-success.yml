@@ -1,0 +1,19 @@
+id: R002
+name: SSH brute force then success
+description: A brute-force burst followed by a successful login from the same IP - likely a compromised account.
+severity: critical
+type: sequence
+enabled: true
+
+window: 10m
+dedup: 30m
+group_by: source.ip
+first:                # the brute-force part
+  filter:
+    event.action: ssh_login
+    event.outcome: failure
+  threshold: 10
+then:                 # a success from the same IP, at/after the burst
+  filter:
+    event.action: ssh_login
+    event.outcome: success
