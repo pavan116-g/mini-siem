@@ -1,0 +1,17 @@
+id: R009
+name: Download-and-execute command (ClickFix)
+description: A shell command that downloads and pipes straight to a shell - the Linux ClickFix pattern.
+severity: high
+type: match
+enabled: true
+
+window: 5m
+dedup: 30m
+filter:
+  event.action: process_exec
+  process.command_line:
+    any_regexp:
+      - '.*(curl|wget|fetch).*\|.*(bash|sh|zsh).*'
+      - '.*(bash|sh|zsh)[ ]+-c.*(curl|wget|http).*'
+      - '.*(curl|wget).*\$\(.*'
+group_by: [user.name, host.name]

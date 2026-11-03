@@ -153,14 +153,18 @@ async function openAlert(id) {
     <dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     <h3>Related events (${d.related.length})</h3>
     <div class="tablewrap"><table><thead><tr>
-      <th>Time</th><th>Action</th><th>Outcome</th><th>User</th><th>Source IP</th>
+      <th>Time</th><th>Action</th><th>Outcome</th><th>User</th><th>Source IP</th><th>Detail</th>
     </tr></thead><tbody>
-      ${d.related.map((e) => `<tr class="out-${e["event.outcome"] || ""}">
+      ${d.related.map((e) => {
+        const detail = e["process.command_line"] || e["url.path"] || e.message || "";
+        return `<tr class="out-${e["event.outcome"] || ""}">
         <td>${shortTime(e["@timestamp"])}</td>
         <td>${esc(e["event.action"] || "")}</td>
         <td class="oc">${esc(e["event.outcome"] || "")}</td>
         <td>${esc(e["user.name"] || "")}</td>
-        <td>${esc(e["source.ip"] || "")}</td></tr>`).join("")}
+        <td>${esc(e["source.ip"] || "")}</td>
+        <td class="msg" title="${esc(detail)}">${esc(detail)}</td></tr>`;
+      }).join("")}
     </tbody></table></div>`;
   $("drawerContent").querySelectorAll(".actions button").forEach((b) =>
     b.addEventListener("click", () => setStatus(id, b.dataset.status)));

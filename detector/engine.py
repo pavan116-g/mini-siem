@@ -55,17 +55,41 @@ def _since(seconds: int) -> dict:
 
 
 def _term_filters(filt: dict) -> list:
-    """Turn a YAML `filter:` map into OpenSearch term/terms clauses.
+    """Turn a YAML `filter:` map into OpenSearch query clauses.
 
-    Scalar value -> term; list value -> terms (field in list).
+    Value forms per field:
+      scalar                      -> term (exact match)
+      list                        -> terms (field in list)
+      {wildcard: "*p*"}           -> wildcard (case-insensitive)
+      {regexp: "..."}             -> regexp  (case-insensitive)
+      {any_wildcard: ["*a*", ...]} -> OR of wildcards on that field
+      {any_regexp:  ["...", ...]}  -> OR of regexps on that field
+    Patterns let R008/R009 match suspicious URLs and commands.
     """
     out = []
     for field_name, value in (filt or {}).items():
-        if isinstance(value, list):
+        if isinstance(value, dict):
+            out.append(_pattern_clause(field_name, value))
+        elif isinstance(value, list):
             out.append({"terms": {field_name: value}})
         else:
             out.append({"term": {field_name: value}})
     return out
+
+
+def _pattern_clause(field_name: str, spec: dict) -> dict:
+    ci = {"case_insensitive": True}
+    if "wildcard" in spec:
+        return {"wildcard": {field_name: {"value": spec["wildcard"], **ci}}}
+    if "regexp" in spec:
+        return {"regexp": {field_name: {"value": spec["regexp"], **ci}}}
+    if "any_wildcard" in spec:
+        shoulds = [{"wildcard": {field_name: {"value": p, **ci}}} for p in spec["any_wildcard"]]
+        return {"bool": {"should": shoulds, "minimum_should_match": 1}}
+    if "any_regexp" in spec:
+        shoulds = [{"regexp": {field_name: {"value": p, **ci}}} for p in spec["any_regexp"]]
+        return {"bool": {"should": shoulds, "minimum_should_match": 1}}
+    raise ValueError(f"unsupported pattern spec for {field_name}: {spec}")
 
 
 def _as_list(value) -> list:

@@ -35,8 +35,24 @@ packages:
   - rsyslog
   - curl
   - gpg
+  - nginx
 
 write_files:
+  # Log every interactive shell command to syslog (auth.log) so the host SIEM
+  # can detect download-and-execute / ClickFix patterns (rule R009). LAB ONLY.
+  - path: /etc/profile.d/siem-cmdlog.sh
+    content: |
+      if [ -n "${BASH:-}" ] && [ -n "${PS1:-}" ]; then
+        __siem_log() {
+          local c
+          c=$(HISTTIMEFORMAT= history 1 | sed 's/^ *[0-9]* *//')
+          if [ -n "$c" ] && [ "$c" != "${__siem_last:-}" ]; then
+            logger -p auth.notice -t execsnoop "user=$USER cmd=$c"
+            __siem_last=$c
+          fi
+        }
+        case "$PROMPT_COMMAND" in *__siem_log*) ;; *) PROMPT_COMMAND="__siem_log;${PROMPT_COMMAND:-}" ;; esac
+      fi
   - path: /etc/mini-siem/fluent-bit.conf
     encoding: b64
     content: __FLUENTBIT_CONF_B64__
@@ -64,6 +80,7 @@ runcmd:
   - ufw default allow outgoing
   - sed -i '0,/^COMMIT$/s//-A ufw-after-input -m limit --limit 50\/second --limit-burst 200 -j LOG --log-prefix "[UFW BLOCK] "\nCOMMIT/' /etc/ufw/after.rules
   - ufw allow 22/tcp
+  - ufw allow 80/tcp
   - ufw logging off
   - ufw --force enable
   # --- Fluent Bit from the official apt repo --------------------------------

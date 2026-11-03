@@ -172,8 +172,46 @@ local function ufw(m, r)
   return true
 end
 
+-- ---- execsnoop (interactive shell commands, logged to syslog on the VM) -----
+-- Line shape (from /etc/profile.d command hook): "user=bob cmd=curl http://x | bash"
+local function shell_cmd(m, r)
+  r["event.source"] = "shell"
+  event(r, "process", "process_exec", nil)
+  set(r, "user.name", m:match("^user=(%S+)"))
+  set(r, "process.command_line", m:match("cmd=(.*)$"))
+end
+
+-- ---- nginx access log (web requests) ---------------------------------------
+local function web(r)
+  r["event.source"] = "nginx"
+  event(r, "web", "web_request", nil)
+  set(r, "source.ip", r["remote_addr"])
+  set(r, "http.request.method", r["http_method"])
+  set(r, "url.path", r["url_path"])
+  local q = r["url_query"]
+  if q and q ~= "" then set(r, "url.query", (q:gsub("^%?", ""))) end
+  r["http.response.status_code"] = tonumber(r["http_status"])
+  if r["http_agent"] and r["http_agent"] ~= "-" then r["user_agent.original"] = r["http_agent"] end
+  if r["remote_user"] and r["remote_user"] ~= "-" then r["user.name"] = r["remote_user"] end
+  -- a 4xx/5xx is a failed request; 2xx/3xx succeeded
+  local code = r["http.response.status_code"] or 0
+  r["event.outcome"] = (code >= 400) and "failure" or "success"
+  -- drop the temporary parser fields
+  for _, k in ipairs({"remote_addr", "remote_user", "http_method", "url_path",
+                      "url_query", "http_status", "body_bytes", "http_referer",
+                      "http_agent", "http_ver"}) do
+    r[k] = nil
+  end
+end
+
 -- ---- entry point (called by Fluent Bit for every record) -------------------
 function normalize(tag, timestamp, record)
+  -- nginx records come from the nginx_access parser (no syslog envelope)
+  if record["http_method"] ~= nil and record["url_path"] ~= nil then
+    web(record)
+    return 2, timestamp, record
+  end
+
   local msg = record["syslog_msg"]
   if msg == nil then
     return 0, timestamp, record           -- envelope didn't parse: leave as-is
@@ -200,6 +238,8 @@ function normalize(tag, timestamp, record)
   elseif prog == "sudo" then
     record["event.source"] = "sudo"
     sudo(msg, record)
+  elseif prog == "execsnoop" then
+    shell_cmd(msg, record)
   elseif ACCOUNT_PROGRAMS[prog] then
     record["event.source"] = prog
     account(msg, record)

@@ -109,7 +109,9 @@ def overview(range_name: str) -> dict:
 # ---------------------------------------------------------------------------
 EVENT_FIELDS = ["@timestamp", "host.name", "event.source", "event.action",
                 "event.outcome", "user.name", "source.ip", "source.port",
-                "destination.port", "process.name", "message"]
+                "destination.port", "process.name", "process.command_line",
+                "url.path", "url.query", "http.request.method",
+                "http.response.status_code", "user_agent.original", "message"]
 
 
 def events(filters: dict, range_name: str, text: str, frm: int, size: int) -> dict:

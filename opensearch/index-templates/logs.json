@@ -57,6 +57,15 @@
             "port": { "type": "integer" }
           }
         },
+        "http": {
+          "properties": {
+            "request":  { "properties": { "method": { "type": "keyword" } } },
+            "response": { "properties": { "status_code": { "type": "integer" } } }
+          }
+        },
+        "url":        { "properties": { "path": { "type": "keyword", "ignore_above": 2048 },
+                                        "query": { "type": "keyword", "ignore_above": 2048 } } },
+        "user_agent": { "properties": { "original": { "type": "keyword", "ignore_above": 1024 } } },
         "network":  { "properties": { "transport": { "type": "keyword" } } },
         "observer": { "properties": { "ingress": { "properties": { "interface": { "properties": { "name": { "type": "keyword" } } } } } } }
       }

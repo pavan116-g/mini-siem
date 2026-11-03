@@ -1,0 +1,29 @@
+id: R008
+name: Suspicious URL requested
+description: A web request to a sensitive path or a known attack/scan pattern (nginx).
+severity: medium
+type: match
+enabled: true
+
+window: 5m
+dedup: 30m
+filter:
+  event.action: web_request
+  url.path:
+    any_wildcard:
+      - "*/.env*"
+      - "*/.git*"
+      - "*/.aws*"
+      - "*/.ssh*"
+      - "*wp-login*"
+      - "*wp-admin*"
+      - "*phpmyadmin*"
+      - "*/admin*"
+      - "*/config.php*"
+      - "*/etc/passwd*"
+      - "*../*"
+      - "*%2e%2e*"
+      - "*/shell*"
+      - "*/vendor/*"
+      - "*/actuator*"
+group_by: [source.ip, host.name]
