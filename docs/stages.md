@@ -12,8 +12,8 @@ How to run and verify finished stages: [README.md](../README.md).
 | 1 | Storage | OpenSearch 3.8.0 + OpenSearch Dashboards 3.8.0 | ✅ done |
 | 2 | Ingestion | Fluent Bit 5.1.3 container shipping host logs | ✅ done |
 | 3 | Parsing | Fluent Bit parser + Lua normalizer + OpenSearch index template | ✅ done |
-| 4 | Lab | KVM Ubuntu Server VM, SSH, UFW logging, forwarding | ⬜ next |
-| 5 | Detection | Python detector, rules R001–R007, `alerts` index | ⬜ |
+| 4 | Lab | KVM Ubuntu Server VM, SSH, UFW logging, forwarding | ✅ done |
+| 5 | Detection | Python detector, rules R001–R007, `alerts` index | ⬜ next |
 | 6 | Enrichment (optional) | GeoIP (DB-IP Lite), IP blocklist, rule R008 | ⬜ |
 | 7 | Dashboard | FastAPI API + static HTML/JS + Chart.js | ⬜ |
 | 8 | Notifications + triage | Telegram or email alerts, acknowledge/close | ⬜ |
@@ -68,7 +68,7 @@ Fluent Bit  ──►  OpenSearch  ◄──  Detection engine (Python)
 - **Done when:** you can filter events by `source.ip`, `user.name` and `event.outcome`
   in Dashboards.
 
-### Stage 4 — Lab ⬜ next
+### Stage 4 — Lab ✅
 
 - **Goal:** a safe target to attack for the demo.
 - **Built:** Ubuntu Server VM on KVM (virt-manager) with SSH, UFW logging on, and native
@@ -77,7 +77,7 @@ Fluent Bit  ──►  OpenSearch  ◄──  Detection engine (Python)
 - **Done when:** Nmap/Hydra from the host against the VM creates parsed events.
 - **Attack tools only ever target this lab VM.**
 
-### Stage 5 — Detection ⬜
+### Stage 5 — Detection ⬜ next
 
 - **Goal:** raise alerts automatically.
 - **Built:** `detector/` Python service (Docker container). One YAML rule per file in

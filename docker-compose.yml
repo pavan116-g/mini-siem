@@ -2,9 +2,11 @@
 # Stage 1: storage (OpenSearch) + debug UI (OpenSearch Dashboards).
 # Stage 2: ingestion (Fluent Bit) shipping host logs.
 # Stage 3: parsing + index template (opensearch-init loads it at startup).
+# Stage 4: Fluent Bit also receives the lab VM's logs on the libvirt bridge.
 #
 # DEV-ONLY: the OpenSearch security plugin is disabled (no TLS, no login).
-# That is acceptable ONLY because every port below is bound to 127.0.0.1,
+# That is acceptable ONLY because every port below is bound to 127.0.0.1
+# (or, for Fluent Bit's 24224, the private libvirt bridge 192.168.122.1),
 # so nothing outside this machine can reach these services.
 
 name: mini-siem
@@ -70,7 +72,11 @@ services:
       - ./fluent-bit:/fluent-bit/etc:ro          # fluent-bit.conf, parsers, filters, lua
       - /var/log:/host/var/log:ro           # host logs, read-only
       - fluent-bit-state:/fluent-bit/state  # tail read positions
-    # No ports published yet. Stage 4 opens 24224 (forward) for the lab VM.
+    ports:
+      # forward protocol from the lab VM. Bound to the libvirt bridge IP only
+      # (not 0.0.0.0): reachable from the VM network, not from your Wi-Fi.
+      # virbr0 must exist when this starts (libvirt's "default" network is autostarted).
+      - "${LAB_BRIDGE_IP:-192.168.122.1}:24224:24224"
     depends_on:
       opensearch-init:
         condition: service_completed_successfully   # template exists before first write

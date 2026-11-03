@@ -19,3 +19,6 @@ opensearch-data/
 .idea/
 *.swp
 .DS_Store
+
+# Stage 4: downloaded VM images
+lab/.cache/

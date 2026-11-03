@@ -1,0 +1,75 @@
+#cloud-config
+# cloud-init config for the lab VM — Stage 4.
+# cloud-init runs once on first boot and sets the machine up from this file.
+# create-vm.sh fills in __SSH_PUBKEY__ and __FLUENTBIT_CONF_B64__ before use.
+#
+# LAB ONLY: alice has a deliberately weak password so Hydra can "crack" it in
+# the demo. This VM lives on libvirt's private 192.168.122.0/24 network and is
+# not reachable from outside the laptop.
+
+hostname: lab-vm
+manage_etc_hosts: true
+timezone: Asia/Kolkata
+
+ssh_pwauth: true            # allow password logins (Hydra needs them)
+disable_root: false         # allow root login by SSH key (rule R006 demo)
+
+users:
+  - name: labadmin          # you: key-only login, passwordless sudo
+    gecos: Lab admin
+    groups: [sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - __SSH_PUBKEY__
+  - name: alice             # the victim: weak password, no sudo
+    gecos: Weak-password demo user
+    shell: /bin/bash
+    lock_passwd: false
+    plain_text_passwd: sunshine
+
+package_update: true
+packages:
+  - ufw
+  - rsyslog
+  - curl
+  - gpg
+
+write_files:
+  - path: /etc/mini-siem/fluent-bit.conf
+    encoding: b64
+    content: __FLUENTBIT_CONF_B64__
+  # Run Fluent Bit with our config instead of the package default.
+  - path: /etc/systemd/system/fluent-bit.service.d/mini-siem.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=/opt/fluent-bit/bin/fluent-bit -c /etc/mini-siem/fluent-bit.conf
+      ExecStartPre=/bin/mkdir -p /var/lib/fluent-bit/buffer
+
+runcmd:
+  # --- root: SSH key login, for the "root login via SSH" demo ---------------
+  - install -d -m 700 /root/.ssh
+  - cp /home/labadmin/.ssh/authorized_keys /root/.ssh/authorized_keys
+  # --- UFW: deny inbound except SSH, and log blocked packets ----------------
+  # UFW's built-in logging is rate-limited to 3 lines/min (burst 10). An nmap
+  # scan would then log only ~10 ports, too few for rule R003 (>=20 ports/min).
+  # So built-in logging is turned off and a LOG rule with a much higher limit
+  # is added at the end of ufw-after-input, where only to-be-blocked packets
+  # arrive. The "[UFW BLOCK] " prefix keeps rsyslog writing them to ufw.log.
+  # Defaults FIRST: "ufw default ..." rewrites every "UFW BLOCK"/"UFW ALLOW"
+  # in after.rules, whatever chain it's in, so it would flip our prefix.
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - sed -i '0,/^COMMIT$/s//-A ufw-after-input -m limit --limit 50\/second --limit-burst 200 -j LOG --log-prefix "[UFW BLOCK] "\nCOMMIT/' /etc/ufw/after.rules
+  - ufw allow 22/tcp
+  - ufw logging off
+  - ufw --force enable
+  # --- Fluent Bit from the official apt repo --------------------------------
+  - curl -fsSL https://packages.fluentbit.io/fluentbit.key | gpg --dearmor -o /usr/share/keyrings/fluentbit-keyring.gpg
+  - echo "deb [signed-by=/usr/share/keyrings/fluentbit-keyring.gpg] https://packages.fluentbit.io/ubuntu/noble noble main" > /etc/apt/sources.list.d/fluent-bit.list
+  - apt-get update
+  - DEBIAN_FRONTEND=noninteractive apt-get install -y fluent-bit
+  - systemctl daemon-reload
+  - systemctl enable --now fluent-bit

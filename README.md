@@ -20,8 +20,8 @@ stage plan.
 | 1 | Storage: OpenSearch + Dashboards in Compose | ✅ done |
 | 2 | Ingestion: Fluent Bit shipping host logs | ✅ done |
 | 3 | Parsing: parsers + index template | ✅ done |
-| 4 | Lab: KVM Ubuntu Server VM, UFW logging, forwarding | ⬜ next |
-| 5 | Detection: Python detector, rules R001–R007 | ⬜ |
+| 4 | Lab: KVM Ubuntu Server VM, UFW logging, forwarding | ✅ done |
+| 5 | Detection: Python detector, rules R001–R007 | ⬜ next |
 | 6 | Enrichment (optional): GeoIP + IP blocklist, R008 | ⬜ |
 | 7 | Dashboard: FastAPI API + static frontend | ⬜ |
 | 8 | Notifications + triage | ⬜ |
@@ -388,3 +388,51 @@ hardware clock in local time while Linux expects UTC. The SIEM faithfully stores
 those events appear in the future. If it keeps happening, the usual fix is on the Windows side
 (registry `RealTimeIsUniversal=1`). The alternative is `timedatectl set-local-rtc 1` on Linux, which
 systemd discourages. Neither is applied here.
+
+---
+
+## Stage 4 — Lab
+
+A disposable **Ubuntu Server 24.04 VM on KVM/libvirt** as the attack target. Full
+steps, troubleshooting and teardown: [lab/vm-setup.md](lab/vm-setup.md).
+
+### What this stage adds
+
+| File | What it does |
+|---|---|
+| `lab/create-vm.sh` | Builds and boots the VM (fixed IP `192.168.122.15`), applies cloud-init, waits for it to finish. Re-runnable. |
+| `lab/destroy-vm.sh` / `lab/ssh.sh` | Tear down / log in. |
+| `lab/vm/user-data.yaml` | cloud-init: users (`labadmin`, `alice`, root), UFW with high-rate block logging, Fluent Bit forwarding. |
+| `lab/vm/fluent-bit.conf` | VM-side Fluent Bit: tails `auth.log` + `ufw.log`, **forwards** raw lines to the host on `24224`. |
+| `lab/attacks/wordlist.txt` | 30 common passwords for the Hydra demo (last one is alice's). |
+| `docker-compose.yml` / `fluent-bit/fluent-bit.conf` | Host Fluent Bit gains a `forward` **input**; port `24224` is published **only** on `192.168.122.1`. |
+
+### Quick start
+
+```bash
+# one time: install KVM/libvirt + attack tools, then log out/in — see vm-setup.md step 1
+./lab/create-vm.sh                 # ~2–5 min on first boot
+./lab/ssh.sh 'hostname'            # -> lab-vm
+```
+
+### Verify Stage 4 yourself
+
+```bash
+# Both hosts now report into OpenSearch
+curl -s 'http://localhost:9200/logs-*/_search' -H 'Content-Type: application/json' \
+  -d '{"size":0,"aggs":{"h":{"terms":{"field":"host.name"}}}}' | python3 -m json.tool
+
+# Run the attacks (host -> VM only)
+nmap -Pn -T4 192.168.122.15
+hydra -l alice -P lab/attacks/wordlist.txt -t 4 -I ssh://192.168.122.15
+
+# Confirm parsed attack events (firewall_block across many ports; ssh_login failures)
+curl -s 'http://localhost:9200/logs-*/_search' -H 'Content-Type: application/json' \
+  -d '{"size":0,"query":{"term":{"host.name":"lab-vm"}},
+       "aggs":{"a":{"terms":{"field":"event.action","size":20}}}}' | python3 -m json.tool
+```
+
+In Dashboards (Discover, **Today**): `host.name: lab-vm`, `event.action: firewall_block`,
+`user.name: alice and event.outcome: failure`.
+
+> **Attack tools point only at the lab VM.** Never scan or brute-force machines you don't own.
