@@ -1,0 +1,43 @@
+# Mini SIEM roles: each service account gets only what it needs.
+# Built-in static roles (all_access, kibana_user, kibana_server, ...) come from
+# the security plugin itself and are not repeated here.
+_meta:
+  type: "roles"
+  config_version: 2
+
+# Fluent Bit: bulk-write events into the daily logs-* indices.
+siem_fluentbit:
+  cluster_permissions: ["cluster_monitor", "cluster_composite_ops"]
+  index_permissions:
+    - index_patterns: ["logs-*"]
+      allowed_actions: ["crud", "create_index", "indices:admin/mapping/put"]
+
+# Detection engine: read events, create/update alerts and incidents.
+siem_detector:
+  cluster_permissions: ["cluster_monitor", "cluster_composite_ops"]
+  index_permissions:
+    - index_patterns: ["logs-*"]
+      allowed_actions: ["read"]
+    - index_patterns: ["alerts", "incidents"]
+      allowed_actions: ["crud", "create_index", "indices:admin/refresh*"]
+
+# SOC console backend: read everything it shows, update triage fields.
+siem_dashboard:
+  cluster_permissions: ["cluster_monitor", "cluster_composite_ops"]
+  index_permissions:
+    - index_patterns: ["logs-*"]
+      allowed_actions: ["read"]
+    - index_patterns: ["alerts", "incidents"]
+      allowed_actions: ["read", "write"]
+
+# Docker healthcheck: cluster health only.
+siem_monitor:
+  cluster_permissions: ["cluster_monitor"]
+
+# SOC analysts: sign in to the SOC console (it checks for this role) and
+# browse read-only in OpenSearch Dashboards.
+soc_analyst:
+  cluster_permissions: ["cluster_composite_ops_ro"]
+  index_permissions:
+    - index_patterns: ["logs-*", "alerts", "incidents"]
+      allowed_actions: ["read"]

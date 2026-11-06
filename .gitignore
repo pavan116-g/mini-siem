@@ -22,3 +22,7 @@ opensearch-data/
 
 # Stage 4: downloaded VM images
 lab/.cache/
+
+# Security (scripts/setup-security.sh): private keys/certs and password hashes
+opensearch/certs/
+opensearch/security/internal_users.yml

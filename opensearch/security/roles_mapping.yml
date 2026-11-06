@@ -1,0 +1,29 @@
+# Which user gets which role (see roles.yml and internal_users.yml).
+_meta:
+  type: "rolesmapping"
+  config_version: 2
+
+all_access:
+  reserved: false
+  backend_roles: ["admin"]
+  description: "Superuser"
+kibana_server:
+  reserved: true
+  users: ["kibanaserver"]
+kibana_user:
+  reserved: false
+  users: ["analyst"]
+  description: "Lets analysts use OpenSearch Dashboards (read-only data via soc_analyst)"
+own_index:
+  reserved: false
+  users: ["*"]
+siem_fluentbit:
+  users: ["fluentbit"]
+siem_detector:
+  users: ["detector"]
+siem_dashboard:
+  users: ["dashboard"]
+siem_monitor:
+  users: ["monitor"]
+soc_analyst:
+  users: ["analyst"]

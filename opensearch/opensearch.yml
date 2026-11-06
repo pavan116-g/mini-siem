@@ -1,0 +1,32 @@
+# OpenSearch node config (mounted over the image default).
+# Security plugin ON: TLS on HTTP + transport, users and roles from
+# opensearch/security/, certificates from opensearch/certs/ (scripts/setup-security.sh).
+cluster.name: mini-siem
+network.host: 0.0.0.0
+
+plugins.security.ssl.transport.pemcert_filepath: certs/node.pem
+plugins.security.ssl.transport.pemkey_filepath: certs/node-key.pem
+plugins.security.ssl.transport.pemtrustedcas_filepath: certs/root-ca.pem
+plugins.security.ssl.transport.enforce_hostname_verification: false
+
+plugins.security.ssl.http.enabled: true
+plugins.security.ssl.http.pemcert_filepath: certs/node.pem
+plugins.security.ssl.http.pemkey_filepath: certs/node-key.pem
+plugins.security.ssl.http.pemtrustedcas_filepath: certs/root-ca.pem
+
+# Only the admin client cert may run securityadmin; this node's own DN for transport.
+plugins.security.authcz.admin_dn: ["CN=admin,OU=SOC,O=MiniSIEM"]
+plugins.security.nodes_dn: ["CN=opensearch,OU=SOC,O=MiniSIEM"]
+
+# First start: build the security index from opensearch/security/*.yml.
+# Later changes: ./scripts/setup-security.sh --apply
+plugins.security.allow_default_init_securityindex: true
+
+# Audit log (failed logins, privilege denials, security config changes)
+# into security-auditlog-* indices.
+plugins.security.audit.type: internal_opensearch
+plugins.security.audit.config.disabled_rest_categories: ["AUTHENTICATED", "GRANTED_PRIVILEGES"]
+plugins.security.audit.config.disabled_transport_categories: ["AUTHENTICATED", "GRANTED_PRIVILEGES"]
+
+plugins.security.restapi.roles_enabled: ["all_access"]
+plugins.security.system_indices.enabled: true

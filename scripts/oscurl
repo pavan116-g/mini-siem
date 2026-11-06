@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# curl OpenSearch over TLS as a given account (default: admin), e.g.
+#   ./scripts/oscurl '/alerts/_search?q=R009&pretty'
+#   ./scripts/oscurl -X DELETE /some-index
+#   OS_USER=analyst ./scripts/oscurl '/_plugins/_security/authinfo?pretty'
+set -euo pipefail
+cd "$(dirname "$0")/.."
+user="${OS_USER:-admin}"
+var="$(echo "$user" | tr a-z A-Z)_PASSWORD"; [[ "$user" == admin ]] && var=OPENSEARCH_ADMIN_PASSWORD
+pass="$(grep -E "^${var}=" .env | tail -1 | cut -d= -f2-)"
+[[ -n "$pass" ]] || { echo "no $var in .env - run scripts/setup-security.sh" >&2; exit 1; }
+args=(); path=""
+for a in "$@"; do if [[ "$a" == /* && -z "$path" ]]; then path="$a"; else args+=("$a"); fi; done
+exec curl -sS --cacert opensearch/certs/root-ca.pem -u "$user:$pass" "${args[@]}" "https://localhost:9200${path:-/}"

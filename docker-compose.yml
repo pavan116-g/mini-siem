@@ -6,10 +6,13 @@
 # Stage 5: detector service evaluates rules and writes alerts.
 # Stage 7: dashboard (FastAPI + Chart.js) at http://localhost:8080.
 #
-# DEV-ONLY: the OpenSearch security plugin is disabled (no TLS, no login).
-# That is acceptable ONLY because every port below is bound to 127.0.0.1
-# (or, for Fluent Bit's 24224, the private libvirt bridge 192.168.122.1),
-# so nothing outside this machine can reach these services.
+# Stage 6: detector enriches alerts (GeoIP + threat intel) and correlates incidents.
+#
+# SECURITY: the OpenSearch security plugin is ON. All traffic to OpenSearch is TLS
+# (private CA in opensearch/certs/) and every service has its own least-privilege
+# account (opensearch/security/). Run ./scripts/setup-security.sh once before the
+# first `docker compose up`. Ports are still bound to 127.0.0.1 (Fluent Bit's
+# 24224 only to the libvirt bridge), so nothing is exposed beyond this machine.
 
 name: mini-siem
 
@@ -23,17 +26,20 @@ services:
       - discovery.type=single-node          # one node, no cluster discovery
       - bootstrap.memory_lock=true          # keep the heap out of swap
       - OPENSEARCH_JAVA_OPTS=${OPENSEARCH_JAVA_OPTS:--Xms1g -Xmx1g}
-      - DISABLE_SECURITY_PLUGIN=true        # dev-only, see header
-      - DISABLE_INSTALL_DEMO_CONFIG=true    # don't generate demo certs/users
+      - DISABLE_INSTALL_DEMO_CONFIG=true    # never use the public demo certs/users
+      - MONITOR_PASSWORD=${MONITOR_PASSWORD:?run scripts/setup-security.sh}
     ulimits:
       memlock: { soft: -1, hard: -1 }       # required for memory_lock
       nofile: { soft: 65536, hard: 65536 }  # Lucene opens many files
     volumes:
       - opensearch-data:/usr/share/opensearch/data
+      - ./opensearch/opensearch.yml:/usr/share/opensearch/config/opensearch.yml:ro
+      - ./opensearch/certs:/usr/share/opensearch/config/certs:ro
+      - ./opensearch/security:/usr/share/opensearch/config/opensearch-security:ro
     ports:
       - "127.0.0.1:9200:9200"               # REST API, localhost only
     healthcheck:
-      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fs --cacert config/certs/root-ca.pem -u \"monitor:$$MONITOR_PASSWORD\" 'https://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null || exit 1"]
       interval: 10s
       timeout: 10s
       retries: 30
@@ -43,8 +49,13 @@ services:
     image: opensearchproject/opensearch-dashboards:3.8.0
     container_name: opensearch-dashboards
     environment:
-      - OPENSEARCH_HOSTS=["http://opensearch:9200"]
-      - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true   # matches the disabled backend plugin
+      - OPENSEARCH_HOSTS=["https://opensearch:9200"]
+      - OPENSEARCH_USERNAME=kibanaserver
+      - OPENSEARCH_PASSWORD=${KIBANASERVER_PASSWORD}
+      - OPENSEARCH_SSL_CERTIFICATEAUTHORITIES=["/usr/share/opensearch-dashboards/config/certs/root-ca.pem"]
+      - OPENSEARCH_SSL_VERIFICATIONMODE=full
+    volumes:
+      - ./opensearch/certs/root-ca.pem:/usr/share/opensearch-dashboards/config/certs/root-ca.pem:ro
     ports:
       - "127.0.0.1:5601:5601"               # web UI, localhost only
     depends_on:
@@ -57,7 +68,11 @@ services:
     image: curlimages/curl:8.22.0
     container_name: opensearch-init
     entrypoint: ["/bin/sh", "/init/init.sh"]
+    environment:
+      - OPENSEARCH_URL=https://opensearch:9200
+      - OPENSEARCH_CURL_OPTS=--cacert /certs/root-ca.pem -u admin:${OPENSEARCH_ADMIN_PASSWORD}
     volumes:
+      - ./opensearch/certs/root-ca.pem:/certs/root-ca.pem:ro
       - ./opensearch/init.sh:/init/init.sh:ro
       - ./opensearch/index-templates:/templates:ro
     depends_on:
@@ -70,7 +85,9 @@ services:
     container_name: fluent-bit
     environment:
       - LOG_HOST_NAME=${LOG_HOST_NAME:-pop-os}
+      - FLUENTBIT_PASSWORD=${FLUENTBIT_PASSWORD}
     volumes:
+      - ./opensearch/certs/root-ca.pem:/fluent-bit/certs/root-ca.pem:ro
       - ./fluent-bit:/fluent-bit/etc:ro          # fluent-bit.conf, parsers, filters, lua
       - /var/log:/host/var/log:ro           # host logs, read-only
       - fluent-bit-state:/fluent-bit/state  # tail read positions
@@ -87,15 +104,21 @@ services:
   # Stage 5: polls OpenSearch, evaluates detector/rules/*.yml, writes to `alerts`.
   detector:
     build: ./detector
-    image: mini-siem/detector:0.5
+    image: mini-siem/detector:0.9
     container_name: detector
     environment:
-      - OPENSEARCH_URL=http://opensearch:9200
+      - OPENSEARCH_URL=https://opensearch:9200
+      - OPENSEARCH_USER=detector
+      - OPENSEARCH_PASSWORD=${DETECTOR_PASSWORD}
+      - OPENSEARCH_CA=/certs/root-ca.pem
       - POLL_INTERVAL=${DETECTOR_POLL_INTERVAL:-30}
       - LOG_LEVEL=${DETECTOR_LOG_LEVEL:-INFO}
     volumes:
       # edit rules and `docker compose restart detector` - no rebuild needed
       - ./detector/rules:/app/rules:ro
+      - ./opensearch/certs/root-ca.pem:/certs/root-ca.pem:ro
+      - ./detector/intel:/app/intel:ro       # local threat-intel blocklist
+      - intel-data:/data/intel               # downloaded GeoIP DB + FireHOL list (cached)
     depends_on:
       opensearch-init:
         condition: service_completed_successfully   # alerts template exists first
@@ -104,11 +127,17 @@ services:
   # Stage 7: web dashboard (API + static frontend) querying OpenSearch.
   dashboard:
     build: ./dashboard
-    image: mini-siem/dashboard:0.7
+    image: mini-siem/dashboard:0.9
     container_name: dashboard
     environment:
-      - OPENSEARCH_URL=http://opensearch:9200
+      - OPENSEARCH_URL=https://opensearch:9200
+      - OPENSEARCH_USER=dashboard
+      - OPENSEARCH_PASSWORD=${DASHBOARD_PASSWORD}
+      - OPENSEARCH_CA=/certs/root-ca.pem
+      - DASHBOARD_SESSION_SECRET=${DASHBOARD_SESSION_SECRET}
     volumes:
+      - ./opensearch/certs/root-ca.pem:/certs/root-ca.pem:ro
+      - ./detector/rules:/app/rules:ro         # rule metadata for the ATT&CK view
       # edit the frontend and just refresh the browser (no rebuild)
       - ./dashboard/static:/app/static:ro
       - ./dashboard/app:/app/app:ro
@@ -122,3 +151,4 @@ services:
 volumes:
   opensearch-data:                          # indices survive `docker compose down`
   fluent-bit-state:                         # Fluent Bit's file read positions
+  intel-data:                               # GeoIP + blocklist downloads (Stage 6)
