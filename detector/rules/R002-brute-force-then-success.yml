@@ -4,6 +4,9 @@ description: A brute-force burst followed by a successful login from the same IP
 severity: critical
 type: sequence
 enabled: true
+mitre:                # MITRE ATT&CK mapping (shown on alerts + coverage view)
+  - {id: T1110, name: "Brute Force", tactic: Credential Access}
+  - {id: T1078, name: "Valid Accounts", tactic: Initial Access}
 
 window: 10m
 dedup: 30m

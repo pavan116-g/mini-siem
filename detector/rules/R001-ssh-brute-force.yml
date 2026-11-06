@@ -4,6 +4,8 @@ description: Many failed SSH logins from a single source IP in a short time.
 severity: high
 type: threshold
 enabled: true
+mitre:                # MITRE ATT&CK mapping (shown on alerts + coverage view)
+  - {id: T1110.001, name: "Brute Force: Password Guessing", tactic: Credential Access}
 
 window: 2m            # look back over the last 2 minutes
 threshold: 10         # alert at 10 or more

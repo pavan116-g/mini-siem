@@ -1,7 +1,8 @@
-"""Mini SIEM detector — Stage 5.
+"""Mini SIEM detector.
 
 Loads YAML rules, then every POLL_INTERVAL seconds evaluates each rule against
-OpenSearch and writes/refreshes deduplicated alerts in the `alerts` index.
+OpenSearch and writes/refreshes deduplicated alerts in the `alerts` index,
+then correlates related alerts into multi-stage incidents (`incidents` index).
 """
 from __future__ import annotations
 
@@ -13,7 +14,9 @@ import time
 
 import yaml
 
+from correlate import correlate
 from engine import ENGINES, write_alert
+from intel import INTEL
 from osclient import OpenSearch
 
 logging.basicConfig(
@@ -47,6 +50,11 @@ def load_rules(path: pathlib.Path) -> list[dict]:
         if doc["severity"] not in VALID_SEVERITY:
             log.error("rule %s has bad severity '%s' - skipped", f.name, doc["severity"])
             continue
+        bad_mitre = [m for m in doc.get("mitre") or []
+                     if not isinstance(m, dict) or not {"id", "name", "tactic"} <= m.keys()]
+        if bad_mitre:
+            log.error("rule %s has malformed mitre entries %s - skipped", f.name, bad_mitre)
+            continue
         if not doc.get("enabled", True):
             log.info("rule %s (%s) disabled - skipped", doc["id"], doc["name"])
             continue
@@ -56,6 +64,7 @@ def load_rules(path: pathlib.Path) -> list[dict]:
 
 
 def evaluate(rules: list[dict], client: OpenSearch) -> None:
+    INTEL.refresh()   # no-op unless an hour has passed
     now = time.time()
     total_new = 0
     for rule in rules:
@@ -77,8 +86,13 @@ def evaluate(rules: list[dict], client: OpenSearch) -> None:
                 "ALERT" if created else "refresh",
                 cand.describe(), cand.count, alert_id,
             )
-    if total_new:
-        log.warning("cycle done: %d new alert(s)", total_new)
+    try:
+        new_inc = correlate(client)
+    except Exception:
+        log.exception("incident correlation failed")
+        new_inc = 0
+    if total_new or new_inc:
+        log.warning("cycle done: %d new alert(s), %d new incident(s)", total_new, new_inc)
     else:
         log.info("cycle done: no new alerts")
 
@@ -87,6 +101,7 @@ def main() -> int:
     log.info("detector starting; OpenSearch=%s interval=%ds", OPENSEARCH_URL, POLL_INTERVAL)
     client = OpenSearch(OPENSEARCH_URL)
     client.wait_until_ready()
+    INTEL.refresh(force=True)
 
     rules = load_rules(RULES_DIR)
     if not rules:

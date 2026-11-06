@@ -4,6 +4,9 @@ description: A shell command that downloads and pipes straight to a shell - the 
 severity: high
 type: match
 enabled: true
+mitre:                # MITRE ATT&CK mapping (shown on alerts + coverage view)
+  - {id: T1204.004, name: "User Execution: Malicious Copy and Paste", tactic: Execution}
+  - {id: T1059.004, name: "Command and Scripting Interpreter: Unix Shell", tactic: Execution}
 
 window: 5m
 dedup: 30m
@@ -14,4 +17,4 @@ filter:
       - '.*(curl|wget|fetch).*\|.*(bash|sh|zsh).*'
       - '.*(bash|sh|zsh)[ ]+-c.*(curl|wget|http).*'
       - '.*(curl|wget).*\$\(.*'
-group_by: [user.name, host.name]
+group_by: [user.name, host.name, source.ip]

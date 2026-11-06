@@ -1,0 +1,14 @@
+id: R010
+name: Traffic from known-bad IP
+description: An event whose source IP is on a threat-intel blocklist (FireHOL level1 + local list).
+severity: high
+type: match
+enabled: true
+mitre:                # MITRE ATT&CK mapping (shown on alerts + coverage view)
+  - {id: T1595, name: "Active Scanning", tactic: Reconnaissance}
+
+window: 5m
+dedup: 1h
+filter:
+  source.ip: {intel: blocklist}   # resolved by the detector to the loaded CIDR list
+group_by: [source.ip, host.name]

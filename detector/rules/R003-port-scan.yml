@@ -4,6 +4,8 @@ description: One source IP hitting many distinct blocked ports quickly (UFW) - a
 severity: medium
 type: threshold
 enabled: true
+mitre:                # MITRE ATT&CK mapping (shown on alerts + coverage view)
+  - {id: T1046, name: "Network Service Discovery", tactic: Discovery}
 
 window: 1m
 threshold: 20         # 20+ distinct destination ports

@@ -4,6 +4,8 @@ description: A successful login outside configured business hours.
 severity: low
 type: match
 enabled: true
+mitre:                # MITRE ATT&CK mapping (shown on alerts + coverage view)
+  - {id: T1078, name: "Valid Accounts", tactic: Initial Access}
 
 window: 5m
 dedup: 1h

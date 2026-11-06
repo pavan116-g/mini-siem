@@ -4,6 +4,8 @@ description: A successful SSH login as root. Direct root SSH should normally be 
 severity: high
 type: match
 enabled: true
+mitre:                # MITRE ATT&CK mapping (shown on alerts + coverage view)
+  - {id: T1078.003, name: "Valid Accounts: Local Accounts", tactic: Initial Access}
 
 window: 5m
 dedup: 30m

@@ -10,10 +10,12 @@ Three engines, chosen per rule by its `type`:
   match      any event matching a filter, grouped into one alert per entity,
              with optional off-hours restriction
              -> R004 (new user), R005 (sudo group add), R006 (root SSH login),
-                R007 (off-hours login)
+                R007 (off-hours login), R008 (suspicious URL), R009 (ClickFix),
+                R010 (known-bad IP, via the threat-intel blocklist)
 
 Every engine yields `Candidate`s. A candidate becomes (or refreshes) one alert,
-deduplicated by rule + group within the rule's dedup period.
+deduplicated by rule + group within the rule's dedup period. Alerts carry the
+rule's MITRE ATT&CK mapping plus GeoIP / threat-intel enrichment of source.ip.
 """
 from __future__ import annotations
 
@@ -22,6 +24,8 @@ import hashlib
 import logging
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
+
+from intel import INTEL
 
 log = logging.getLogger("detector.engine")
 
@@ -64,7 +68,8 @@ def _term_filters(filt: dict) -> list:
       {regexp: "..."}             -> regexp  (case-insensitive)
       {any_wildcard: ["*a*", ...]} -> OR of wildcards on that field
       {any_regexp:  ["...", ...]}  -> OR of regexps on that field
-    Patterns let R008/R009 match suspicious URLs and commands.
+      {intel: blocklist}          -> field (an ip) is in the threat-intel blocklist
+    Patterns let R008/R009 match suspicious URLs and commands; `intel` drives R010.
     """
     out = []
     for field_name, value in (filt or {}).items():
@@ -79,6 +84,11 @@ def _term_filters(filt: dict) -> list:
 
 def _pattern_clause(field_name: str, spec: dict) -> dict:
     ci = {"case_insensitive": True}
+    if "intel" in spec:
+        cidrs = INTEL.cidrs()
+        if not cidrs:  # nothing loaded: match nothing rather than everything
+            return {"bool": {"must_not": {"match_all": {}}}}
+        return {"terms": {field_name: cidrs}}
     if "wildcard" in spec:
         return {"wildcard": {field_name: {"value": spec["wildcard"], **ci}}}
     if "regexp" in spec:
@@ -281,6 +291,9 @@ if (ctx._source.first_seen == null) {
   ctx._source.first_seen = p.first_seen;
   ctx._source['@timestamp'] = p.first_seen;
   ctx._source.status = 'new';
+  ctx._source.created_at = p.now;
+  ctx._source.history = [['at': p.now, 'by': 'detector', 'action': 'created']];
+  if (p.previous_alert != null) ctx._source.previous_alert = p.previous_alert;
 }
 ctx._source.last_seen = p.last_seen;
 ctx._source.event_count = p.event_count;
@@ -289,10 +302,48 @@ ctx._source.description = p.description;
 ctx._source.dedup_key = p.dedup_key;
 ctx._source.rule = ['id': p.rule_id, 'name': p.rule_name];
 if (p.host != null)  ctx._source.host = ['name': p.host];
-if (p.src != null)   ctx._source.source = ['ip': p.src];
+if (p.src != null) {
+  ctx._source.source = ['ip': p.src];
+  if (p.geo != null) ctx._source.source.geo = p.geo;
+}
+ctx._source.threat = p.threat;
 if (p.user != null)  ctx._source.user = ['name': p.user];
 if (p.group != null) ctx._source.group = ['name': p.group];
 """
+
+
+def _alert_id(dedup_key: str, bucket: int, gen: int) -> str:
+    # gen 0 keeps the original id scheme so existing alerts still dedup.
+    seed = f"{dedup_key}|{bucket}" if gen == 0 else f"{dedup_key}|{bucket}|{gen}"
+    return hashlib.sha1(seed.encode()).hexdigest()[:20]
+
+
+def _parse_ts(ts: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+
+def _pick_alert_id(os, dedup_key: str, bucket: int, last_seen: str) -> tuple[str, str | None]:
+    """Choose which alert doc this candidate belongs to.
+
+    Normally that's the one alert for this dedup key + period. But if the analyst
+    has already CLOSED it and the attacker is active again (events newer than the
+    closed alert's last_seen), start a fresh alert so it pops up as `new` instead
+    of being silently folded into the closed one. Returns (alert_id, previous_id).
+    """
+    gen, latest_id, latest = 0, None, None
+    while True:
+        aid = _alert_id(dedup_key, bucket, gen)
+        doc = os.get(ALERTS_INDEX, aid)
+        if doc is None:
+            break
+        latest_id, latest = aid, doc
+        gen += 1
+    if latest is None:
+        return _alert_id(dedup_key, bucket, 0), None
+    if (latest.get("status") == "closed" and latest.get("last_seen")
+            and _parse_ts(last_seen) > _parse_ts(latest["last_seen"])):
+        return _alert_id(dedup_key, bucket, gen), latest_id
+    return latest_id, None
 
 
 def write_alert(os, cand: Candidate, now_epoch: float) -> tuple[str, bool]:
@@ -301,9 +352,16 @@ def write_alert(os, cand: Candidate, now_epoch: float) -> tuple[str, bool]:
     dedup_seconds = parse_duration(rule.get("dedup", "10m"))
     bucket = int(now_epoch // dedup_seconds)
     dedup_key = cand.dedup_key()
-    alert_id = hashlib.sha1(f"{dedup_key}|{bucket}".encode()).hexdigest()[:20]
+    alert_id, previous_alert = _pick_alert_id(os, dedup_key, bucket, cand.last_seen)
 
     ident = cand.identity()
+    enr = INTEL.enrich_ip(ident.get("src"))
+    mitre = rule.get("mitre") or []
+    threat = {
+        "technique": {"id": [m["id"] for m in mitre], "name": [m["name"] for m in mitre]},
+        "tactic": {"name": list(dict.fromkeys(m["tactic"] for m in mitre))},
+        "intel": {"matched": bool(enr["intel"]), "source": enr["intel"]},
+    }
     params = {
         "rule_id": rule["id"],
         "rule_name": rule["name"],
@@ -317,6 +375,10 @@ def write_alert(os, cand: Candidate, now_epoch: float) -> tuple[str, bool]:
         "src": ident.get("src"),
         "user": ident.get("user"),
         "group": ident.get("group"),
+        "previous_alert": previous_alert,
+        "geo": enr["geo"],
+        "threat": threat,
+        "now": dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
     }
     body = {
         "scripted_upsert": True,

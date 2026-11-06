@@ -1,0 +1,8 @@
+# Local threat-intel blocklist, merged with FireHOL level1 by the detector.
+# One IP or CIDR per line; text after '#' is the reason shown on alerts.
+# Edit and `docker compose restart detector` to apply.
+#
+# LAB/DEMO ONLY: the host plays the attacker against the lab VM, so it is listed
+# here to show rule R010 and threat-intel enrichment working. Remove this line
+# in any real deployment.
+192.168.122.1/32   # lab attacker (demo)

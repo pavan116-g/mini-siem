@@ -4,6 +4,8 @@ description: A user was added to a privileged group (sudo/admin/wheel/root).
 severity: high
 type: match
 enabled: true
+mitre:                # MITRE ATT&CK mapping (shown on alerts + coverage view)
+  - {id: T1098, name: "Account Manipulation", tactic: Privilege Escalation}
 
 window: 5m
 dedup: 1h

@@ -4,6 +4,8 @@ description: A web request to a sensitive path or a known attack/scan pattern (n
 severity: medium
 type: match
 enabled: true
+mitre:                # MITRE ATT&CK mapping (shown on alerts + coverage view)
+  - {id: T1595.003, name: "Active Scanning: Wordlist Scanning", tactic: Reconnaissance}
 
 window: 5m
 dedup: 30m

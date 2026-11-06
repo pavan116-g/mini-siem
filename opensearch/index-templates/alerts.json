@@ -1,7 +1,11 @@
 {
-  "index_patterns": ["alerts"],
+  "index_patterns": [
+    "alerts"
+  ],
   "priority": 100,
-  "_meta": { "description": "Mini SIEM alerts written by the detector (Stage 5)." },
+  "_meta": {
+    "description": "Mini SIEM alerts written by the detector, triaged in the dashboard."
+  },
   "template": {
     "settings": {
       "number_of_shards": 1,
@@ -9,19 +13,147 @@
     },
     "mappings": {
       "properties": {
-        "@timestamp":  { "type": "date" },
-        "first_seen":  { "type": "date" },
-        "last_seen":   { "type": "date" },
-        "rule":        { "properties": { "id": { "type": "keyword" }, "name": { "type": "keyword" } } },
-        "severity":    { "type": "keyword" },
-        "status":      { "type": "keyword" },
-        "description": { "type": "text" },
-        "event_count": { "type": "integer" },
-        "dedup_key":   { "type": "keyword" },
-        "host":        { "properties": { "name": { "type": "keyword" } } },
-        "source":      { "properties": { "ip":   { "type": "ip" } } },
-        "user":        { "properties": { "name": { "type": "keyword" } } },
-        "group":       { "properties": { "name": { "type": "keyword" } } }
+        "@timestamp": {
+          "type": "date"
+        },
+        "first_seen": {
+          "type": "date"
+        },
+        "last_seen": {
+          "type": "date"
+        },
+        "rule": {
+          "properties": {
+            "id": {
+              "type": "keyword"
+            },
+            "name": {
+              "type": "keyword"
+            }
+          }
+        },
+        "severity": {
+          "type": "keyword"
+        },
+        "status": {
+          "type": "keyword"
+        },
+        "description": {
+          "type": "text"
+        },
+        "event_count": {
+          "type": "integer"
+        },
+        "dedup_key": {
+          "type": "keyword"
+        },
+        "host": {
+          "properties": {
+            "name": {
+              "type": "keyword"
+            }
+          }
+        },
+        "source": {
+          "properties": {
+            "ip": {
+              "type": "ip"
+            },
+            "geo": {
+              "properties": {
+                "country_iso_code": {
+                  "type": "keyword"
+                },
+                "country_name": {
+                  "type": "keyword"
+                }
+              }
+            }
+          }
+        },
+        "user": {
+          "properties": {
+            "name": {
+              "type": "keyword"
+            }
+          }
+        },
+        "group": {
+          "properties": {
+            "name": {
+              "type": "keyword"
+            }
+          }
+        },
+        "threat": {
+          "properties": {
+            "technique": {
+              "properties": {
+                "id": {
+                  "type": "keyword"
+                },
+                "name": {
+                  "type": "keyword"
+                }
+              }
+            },
+            "tactic": {
+              "properties": {
+                "name": {
+                  "type": "keyword"
+                }
+              }
+            },
+            "intel": {
+              "properties": {
+                "matched": {
+                  "type": "boolean"
+                },
+                "source": {
+                  "type": "keyword"
+                }
+              }
+            }
+          }
+        },
+        "created_at": {
+          "type": "date"
+        },
+        "acknowledged_at": {
+          "type": "date"
+        },
+        "closed_at": {
+          "type": "date"
+        },
+        "assignee": {
+          "type": "keyword"
+        },
+        "history": {
+          "properties": {
+            "at": {
+              "type": "date"
+            },
+            "by": {
+              "type": "keyword"
+            },
+            "action": {
+              "type": "text"
+            }
+          }
+        },
+        "notes": {
+          "properties": {
+            "at": {
+              "type": "date"
+            },
+            "by": {
+              "type": "keyword"
+            },
+            "text": {
+              "type": "text"
+            }
+          }
+        }
       }
     }
   }

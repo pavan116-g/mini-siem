@@ -1,0 +1,115 @@
+{
+  "index_patterns": [
+    "incidents"
+  ],
+  "priority": 100,
+  "_meta": {
+    "description": "Mini SIEM incidents: related alerts correlated by the detector."
+  },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "properties": {
+        "@timestamp": {
+          "type": "date"
+        },
+        "created_at": {
+          "type": "date"
+        },
+        "first_seen": {
+          "type": "date"
+        },
+        "last_seen": {
+          "type": "date"
+        },
+        "acknowledged_at": {
+          "type": "date"
+        },
+        "closed_at": {
+          "type": "date"
+        },
+        "title": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "severity": {
+          "type": "keyword"
+        },
+        "status": {
+          "type": "keyword"
+        },
+        "assignee": {
+          "type": "keyword"
+        },
+        "alert_ids": {
+          "type": "keyword"
+        },
+        "alert_count": {
+          "type": "integer"
+        },
+        "rule_ids": {
+          "type": "keyword"
+        },
+        "tactics": {
+          "type": "keyword"
+        },
+        "techniques": {
+          "type": "keyword"
+        },
+        "intel_sources": {
+          "type": "keyword"
+        },
+        "entities": {
+          "properties": {
+            "ips": {
+              "type": "ip"
+            },
+            "users": {
+              "type": "keyword"
+            },
+            "hosts": {
+              "type": "keyword"
+            },
+            "countries": {
+              "type": "keyword"
+            }
+          }
+        },
+        "history": {
+          "properties": {
+            "at": {
+              "type": "date"
+            },
+            "by": {
+              "type": "keyword"
+            },
+            "action": {
+              "type": "text"
+            }
+          }
+        },
+        "notes": {
+          "properties": {
+            "at": {
+              "type": "date"
+            },
+            "by": {
+              "type": "keyword"
+            },
+            "text": {
+              "type": "text"
+            }
+          }
+        }
+      }
+    }
+  }
+}
