@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Mini SIEM</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/styles.css?v=4">
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <div class="logo"><span class="logo-mark"></span><span class="logo-text">MINI<b>SIEM</b></span></div>
+    <h1>SOC console</h1>
+    <p class="muted">Sign in with your analyst account.</p>
+    <form id="loginForm" autocomplete="on" novalidate>
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div id="loginError" class="login-error" role="alert" hidden></div>
+      <button type="submit" class="primary" id="loginBtn">Sign in</button>
+    </form>
+    <p class="login-foot muted">Accounts are managed in OpenSearch security. Five failed attempts lock an account for five minutes.</p>
+  </main>
+  <script src="/static/login.js?v=1"></script>
+</body>
+</html>

@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mini SIEM</title>
-  <link rel="stylesheet" href="/static/styles.css?v=2">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/styles.css?v=4">
   <script src="/static/vendor/chart.umd.min.js"></script>
 </head>
 <body>
@@ -16,16 +17,27 @@
       <a class="nav-item active" data-view="overview">
         <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
         <span>Overview</span></a>
+      <a class="nav-item" data-view="incidents">
+        <svg viewBox="0 0 24 24"><path d="M12 2l9 4v6c0 5.5-3.8 10.7-9 12-5.2-1.3-9-6.5-9-12V6l9-4zm-1 6v6h2V8h-2zm0 8v2h2v-2h-2z"/></svg>
+        <span>Incidents</span><span class="nav-badge" id="navIncCount"></span></a>
       <a class="nav-item" data-view="alerts">
         <svg viewBox="0 0 24 24"><path d="M12 2L1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/></svg>
         <span>Alerts</span><span class="nav-badge" id="navAlertCount"></span></a>
+      <a class="nav-item" data-view="mitre">
+        <svg viewBox="0 0 24 24"><path d="M3 3h5v5H3V3zm6.5 0h5v5h-5V3zM16 3h5v5h-5V3zM3 9.5h5v5H3v-5zm6.5 0h5v5h-5v-5zM3 16h5v5H3v-5z"/></svg>
+        <span>ATT&amp;CK</span></a>
       <a class="nav-item" data-view="events">
         <svg viewBox="0 0 24 24"><path d="M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z"/></svg>
         <span>Events</span></a>
     </nav>
+    <div class="sidebar-user">
+      <span class="avatar" id="userAvatar">?</span>
+      <span class="uname" id="userName">…</span>
+      <button id="logoutBtn" class="icon-btn small" title="Sign out" aria-label="Sign out">⏻</button>
+    </div>
     <div class="sidebar-foot">
       <div class="live"><span class="live-dot"></span><span id="liveText">live</span></div>
-      <button id="themeToggle" title="Toggle theme">◐</button>
+      <button id="themeToggle" class="icon-btn small" title="Toggle theme" aria-label="Toggle theme">◐</button>
     </div>
   </aside>
 
@@ -40,9 +52,9 @@
           <button data-range="24h">24h</button>
           <button data-range="7d">7d</button>
         </div>
-        <label class="switch"><input type="checkbox" id="autorefresh" checked><span class="slider"></span></label>
+        <label class="switch" title="Auto-refresh"><input type="checkbox" id="autorefresh" checked><span class="slider"></span></label>
         <span class="muted" id="countdown"></span>
-        <button id="refreshNow" class="icon-btn" title="Refresh now">↻</button>
+        <button id="refreshNow" class="icon-btn" title="Refresh now" aria-label="Refresh now">↻</button>
       </div>
     </header>
 
@@ -50,10 +62,20 @@
       <!-- OVERVIEW -->
       <section id="view-overview" class="view">
         <div class="kpis">
+          <div class="kpi" data-link="incidents"><div class="kpi-top"><span class="kpi-label">Open incidents</span><span class="kpi-chip crit" id="kpiIncCrit">0 crit</span></div><div class="kpi-val" id="kpiIncidents">–</div></div>
           <div class="kpi" data-link="alerts"><div class="kpi-top"><span class="kpi-label">Open alerts</span><span class="kpi-chip crit" id="kpiCritPill">0 crit</span></div><div class="kpi-val" id="kpiAlerts">–</div></div>
           <div class="kpi"><span class="kpi-label">Events</span><div class="kpi-val" id="kpiEvents">–</div></div>
-          <div class="kpi"><span class="kpi-label">Failed logins</span><div class="kpi-val danger" id="kpiFail">–</div></div>
-          <div class="kpi"><span class="kpi-label">Successful logins</span><div class="kpi-val ok" id="kpiSucc">–</div></div>
+          <div class="kpi"><span class="kpi-label">Failed / successful logins</span><div class="kpi-val"><span class="danger" id="kpiFail">–</span><span class="kpi-sep">/</span><span class="ok" id="kpiSucc">–</span></div></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>SOC performance</h2><span class="muted" id="perfMeta"></span></div>
+          <div class="perf">
+            <div class="perf-tile"><span class="kpi-label" title="Mean time to detect: first malicious event → alert raised">MTTD</span><div class="perf-val" id="mMttd">–</div><span class="muted">event → alert</span></div>
+            <div class="perf-tile"><span class="kpi-label" title="Mean time to acknowledge: alert raised → analyst acknowledged">MTTA</span><div class="perf-val" id="mMtta">–</div><span class="muted">alert → acknowledged</span></div>
+            <div class="perf-tile"><span class="kpi-label" title="Mean time to resolve: alert raised → closed">MTTR</span><div class="perf-val" id="mMttr">–</div><span class="muted">alert → closed</span></div>
+            <div class="perf-tile"><span class="kpi-label">Untouched &gt; 1h</span><div class="perf-val" id="mStale">–</div><span class="muted">new alerts waiting</span></div>
+          </div>
         </div>
 
         <div class="grid-2">
@@ -78,6 +100,31 @@
         </div>
       </section>
 
+      <!-- INCIDENTS -->
+      <section id="view-incidents" class="view hidden">
+        <div class="panel">
+          <div class="toolbar">
+            <div class="seg" id="incSevFilter">
+              <button data-sev="" class="on">All</button>
+              <button data-sev="critical">Critical</button>
+              <button data-sev="high">High</button>
+              <button data-sev="medium">Medium</button>
+              <button data-sev="low">Low</button>
+            </div>
+            <select id="incStatus" aria-label="Incident status">
+              <option value="open" selected>Open (new + ack)</option>
+              <option value="new">New</option>
+              <option value="acknowledged">Acknowledged</option>
+              <option value="closed">Closed</option>
+              <option value="">All statuses</option>
+            </select>
+            <span class="muted" id="incCount"></span>
+          </div>
+          <p class="hint">An incident groups alerts that share a source IP or user within an hour of each other, across two or more rules.</p>
+          <div id="incQueue" class="incqueue"></div>
+        </div>
+      </section>
+
       <!-- ALERTS -->
       <section id="view-alerts" class="view hidden">
         <div class="panel">
@@ -89,7 +136,7 @@
               <button data-sev="medium">Medium</button>
               <button data-sev="low">Low</button>
             </div>
-            <select id="alertStatus">
+            <select id="alertStatus" aria-label="Alert status">
               <option value="open" selected>Open (new + ack)</option>
               <option value="new">New</option>
               <option value="acknowledged">Acknowledged</option>
@@ -100,9 +147,18 @@
           </div>
           <div class="queue-head">
             <span>Sev</span><span>Rule</span><span>Detection</span><span>Source</span>
-            <span class="ta-r">Events</span><span>Status</span><span>Last seen</span>
+            <span class="ta-r">Events</span><span>Status</span><span>Owner</span><span>Last seen</span>
           </div>
           <div id="alertsQueue" class="queue"></div>
+        </div>
+      </section>
+
+      <!-- MITRE ATT&CK -->
+      <section id="view-mitre" class="view hidden">
+        <div class="panel">
+          <div class="panel-head"><h2>MITRE ATT&amp;CK coverage</h2><span class="muted" id="mitreMeta"></span></div>
+          <p class="hint">Each card is a technique a rule detects. The number is how many alerts it raised in the selected range; brighter means more activity.</p>
+          <div class="matrix-wrap"><div id="matrix" class="matrix"></div></div>
         </div>
       </section>
 
@@ -110,12 +166,12 @@
       <section id="view-events" class="view hidden">
         <div class="panel">
           <div class="eventfilters">
-            <input id="fSourceIp" placeholder="source IP">
-            <input id="fUser" placeholder="user">
-            <select id="fHost"><option value="">host</option></select>
-            <select id="fAction"><option value="">action</option></select>
-            <select id="fOutcome"><option value="">outcome</option></select>
-            <input id="fText" placeholder="search message…">
+            <input id="fSourceIp" placeholder="source IP" aria-label="Source IP">
+            <input id="fUser" placeholder="user" aria-label="User">
+            <select id="fHost" aria-label="Host"><option value="">host</option></select>
+            <select id="fAction" aria-label="Action"><option value="">action</option></select>
+            <select id="fOutcome" aria-label="Outcome"><option value="">outcome</option></select>
+            <input id="fText" placeholder="search message…" aria-label="Search message">
             <button id="applyFilters" class="primary">Search</button>
             <button id="clearFilters" class="ghost">Clear</button>
           </div>
@@ -139,22 +195,34 @@
   </div>
 </div>
 
-<!-- investigation slide-over -->
+<!-- investigation slide-over (alerts and incidents) -->
 <div id="investigate" class="investigate hidden">
   <div class="inv-panel">
     <div class="inv-head">
-      <div><span id="invSev" class="pill"></span><h2 id="invTitle"></h2><div class="muted" id="invRule"></div></div>
-      <button id="invClose" class="icon-btn">✕</button>
+      <div><span id="invKind" class="kind-tag"></span><span id="invSev" class="pill"></span><h2 id="invTitle"></h2><div class="muted" id="invRule"></div></div>
+      <button id="invClose" class="icon-btn" aria-label="Close">✕</button>
     </div>
     <div class="inv-actions">
       <button class="act ack" data-status="acknowledged">Acknowledge</button>
       <button class="act close" data-status="closed">Close</button>
       <button class="act ghost" data-status="new">Reopen</button>
+      <span class="spacer"></span>
+      <button class="act ghost" id="assignMe">Assign to me</button>
+      <button class="act ghost" id="unassign">Unassign</button>
     </div>
     <div id="invBody"></div>
+    <div class="inv-notes">
+      <div class="inv-sub">Notes</div>
+      <div id="invNotes" class="notes"></div>
+      <label for="noteText" class="sr-only">Add a note</label>
+      <textarea id="noteText" rows="3" placeholder="Add a note: what you checked, what you found, next step…"></textarea>
+      <div class="note-actions"><span class="muted" id="noteMsg"></span><button id="addNote" class="primary">Add note</button></div>
+      <div class="inv-sub">History</div>
+      <div id="invHistory" class="history"></div>
+    </div>
   </div>
 </div>
 
-<script src="/static/app.js?v=2"></script>
+<script src="/static/app.js?v=4"></script>
 </body>
 </html>
