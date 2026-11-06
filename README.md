@@ -8,9 +8,21 @@ Everything is free and open source, runs locally under Docker Compose, and binds
 localhost only. See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full design and the
 stage plan.
 
-> **Not production software.** The local-dev setup deliberately turns off the
-> OpenSearch security plugin (see Stage 1). That is safe only because
-> nothing binds to a public interface.
+> **Not production software**, but built like it should be: TLS everywhere, a
+> least-privilege account per service, analyst sign-in, and nothing bound to a
+> public interface. See [Security hardening](#security-hardening).
+
+## Quick start
+
+```bash
+./scripts/setup-security.sh        # once: private CA + TLS certs, passwords into .env
+docker compose up -d --build       # OpenSearch, Fluent Bit, detector, SOC console
+virsh -c qemu:///system start lab-vm
+./lab/attacks/demo.sh              # run a multi-stage attack; every rule fires
+```
+
+Open <http://localhost:8080> and sign in as `analyst` (password: `ANALYST_PASSWORD`
+in `.env`). Query OpenSearch directly with `./scripts/oscurl '/alerts/_search?pretty'`.
 
 ## Progress
 
@@ -21,11 +33,13 @@ stage plan.
 | 2 | Ingestion: Fluent Bit shipping host logs | ✅ done |
 | 3 | Parsing: parsers + index template | ✅ done |
 | 4 | Lab: KVM Ubuntu Server VM, UFW logging, forwarding | ✅ done |
-| 5 | Detection: Python detector, rules R001–R007 | ✅ done |
-| 6 | Enrichment (optional): GeoIP + IP blocklist, R008 | ⬜ next |
-| 7 | Dashboard: FastAPI API + static frontend | ✅ done |
-| 8 | Notifications + triage | ⬜ next |
-| 9 | Demo + docs | ⬜ |
+| 5 | Detection: Python detector, rules R001–R010 mapped to MITRE ATT&CK | ✅ done |
+| 6 | Enrichment: GeoIP (DB-IP Lite) + threat intel (FireHOL), rule R010 | ✅ done |
+| 7 | Dashboard: SOC console with incidents, ATT&CK coverage, SOC metrics | ✅ done |
+| 8 | Triage: assignment, notes, history (✅); notifications (⬜ next) | 🟡 partly |
+| 9 | Demo + docs: one-command attack demo | ✅ done |
+| + | Correlation: alerts grouped into multi-stage incidents | ✅ done |
+| + | Security hardening: TLS, per-service accounts, analyst login, audit log | ✅ done |
 
 ---
 
@@ -161,7 +175,7 @@ Key choices in the compose file:
 - **Heap capped at 1 GiB** through `OPENSEARCH_JAVA_OPTS` in `.env`. The container uses about 1.7 GiB in total, because the JVM needs memory beyond the heap.
 - **`bootstrap.memory_lock` + `memlock` ulimit**: keeps the heap out of swap, which would make it very slow.
 - **Ports bound to `127.0.0.1` only**: other machines on your network cannot reach 9200 or 5601.
-- **Security plugin disabled (dev only)**: no TLS and no login, so curl and the later Python services stay simple. This is safe **only** because of the localhost binding above. Never publish these ports on `0.0.0.0`.
+- **Security plugin**: disabled in the early stages to keep things simple; it is now **on** (TLS + logins). See [Security hardening](#security-hardening). Use `./scripts/oscurl` instead of plain `curl` for the commands in this README.
 - **Named volume `opensearch-data`**: indices survive `docker compose down`. Only `docker compose down -v` deletes them.
 - **Healthcheck**: Dashboards waits until OpenSearch reports at least `yellow` health before it starts.
 
@@ -180,13 +194,13 @@ Dashboards takes about 30–60 s after OpenSearch is healthy before it loads.
 
 ```bash
 # 1. OpenSearch answers with cluster info (look for "number" : "3.8.0")
-curl http://localhost:9200
+./scripts/oscurl /
 
 # 2. Cluster health is green (or yellow), with one node
-curl 'http://localhost:9200/_cat/health?v'
+./scripts/oscurl '/_cat/health?v'
 
 # 3. The heap cap took effect: expect 1073741824 (1 GiB)
-curl -s 'http://localhost:9200/_nodes/jvm?filter_path=**.heap_max_in_bytes'
+./scripts/oscurl '/_nodes/jvm?filter_path=**.heap_max_in_bytes'
 
 # 4. Both ports listen on 127.0.0.1 only, not 0.0.0.0
 ss -ltn | grep -E ':(9200|5601)\b'
@@ -252,14 +266,14 @@ docker logs fluent-bit       # look for: inotify_fs_add(): ... name=/host/var/lo
 
 ```bash
 # 1. A daily logs index exists and has documents
-curl 'http://localhost:9200/_cat/indices/logs-*?v'
+./scripts/oscurl '/_cat/indices/logs-*?v'
 
 # 2. Write a test line to the auth log (no sudo needed)...
 logger -p auth.info "mini-siem test $(date +%s)"
 
 # 3. ...and a few seconds later find it in OpenSearch
 sleep 5
-curl -s 'http://localhost:9200/logs-*/_search?q=message:mini-siem&size=1&pretty'
+./scripts/oscurl '/logs-*/_search?q=message:mini-siem&size=1&pretty'
 ```
 
 4. In Dashboards, open <http://localhost:5601> → **Discover**. The `logs-*` index pattern
@@ -344,8 +358,8 @@ docker logs opensearch-init      # expect: PUT _index_template/logs ... {"acknow
 ./fluent-bit/test/run.sh
 
 # 2. Index is green now (0 replicas) and the template is loaded
-curl 'http://localhost:9200/_cat/indices/logs-*?v'
-curl -s 'http://localhost:9200/_index_template/logs' | head -c 200; echo
+./scripts/oscurl '/_cat/indices/logs-*?v'
+./scripts/oscurl '/_index_template/logs' | head -c 200; echo
 
 # 3. Make a real failed sudo and a fake sshd failure (192.0.2.x is a reserved test range)
 sudo -n true
@@ -353,11 +367,11 @@ logger -p auth.info -t sshd "Failed password for root from 192.0.2.10 port 4444 
 sleep 5
 
 # 4. Filter by source.ip (an ip field, so CIDR ranges work too)
-curl -s 'http://localhost:9200/logs-*/_search?pretty' -H 'Content-Type: application/json' \
+./scripts/oscurl '/logs-*/_search?pretty' -H 'Content-Type: application/json' \
   -d '{"query":{"term":{"source.ip":"192.0.2.0/24"}},"_source":{"excludes":["message"]}}'
 
 # 5. Filter by user.name + event.outcome
-curl -s 'http://localhost:9200/logs-*/_search?pretty' -H 'Content-Type: application/json' \
+./scripts/oscurl '/logs-*/_search?pretty' -H 'Content-Type: application/json' \
   -d '{"query":{"bool":{"filter":[{"term":{"user.name":"pavanteja"}},{"term":{"event.outcome":"failure"}}]}}}'
 ```
 
@@ -374,7 +388,7 @@ This deletes the stored events and re-reads the log files from the beginning:
 
 ```bash
 docker compose stop fluent-bit && docker compose rm -f fluent-bit
-curl -X DELETE 'http://localhost:9200/logs-*'
+./scripts/oscurl -X DELETE '/logs-*'
 docker volume rm mini-siem_fluent-bit-state     # forget read positions
 docker compose up -d
 ```
@@ -419,7 +433,7 @@ steps, troubleshooting and teardown: [lab/vm-setup.md](lab/vm-setup.md).
 
 ```bash
 # Both hosts now report into OpenSearch
-curl -s 'http://localhost:9200/logs-*/_search' -H 'Content-Type: application/json' \
+./scripts/oscurl '/logs-*/_search' -H 'Content-Type: application/json' \
   -d '{"size":0,"aggs":{"h":{"terms":{"field":"host.name"}}}}' | python3 -m json.tool
 
 # Run the attacks (host -> VM only)
@@ -427,7 +441,7 @@ nmap -Pn -T4 192.168.122.15
 hydra -l alice -P lab/attacks/wordlist.txt -t 4 -I ssh://192.168.122.15
 
 # Confirm parsed attack events (firewall_block across many ports; ssh_login failures)
-curl -s 'http://localhost:9200/logs-*/_search' -H 'Content-Type: application/json' \
+./scripts/oscurl '/logs-*/_search' -H 'Content-Type: application/json' \
   -d '{"size":0,"query":{"term":{"host.name":"lab-vm"}},
        "aggs":{"a":{"terms":{"field":"event.action","size":20}}}}' | python3 -m json.tool
 ```
@@ -511,7 +525,7 @@ hydra -l alice -P lab/attacks/wordlist.txt -t 4 -I ssh://192.168.122.15
 ./lab/ssh.sh labadmin 'sudo useradd -m carol; sudo usermod -aG sudo carol'   # R004 + R005
 
 # 2. Within ~30s, alerts appear. List them:
-curl -s 'http://localhost:9200/alerts/_search?pretty' -H 'Content-Type: application/json' \
+./scripts/oscurl '/alerts/_search?pretty' -H 'Content-Type: application/json' \
   -d '{"size":20,"_source":["rule.id","rule.name","severity","status","event_count","description"]}'
 ```
 
@@ -579,9 +593,99 @@ Open <http://localhost:8080>. (Bound to localhost only.)
 ### Verify Stage 7 yourself
 
 ```bash
-curl -s 'http://localhost:8080/api/overview?range=24h' | python3 -m json.tool | head -20
-curl -s 'http://localhost:8080/api/alerts?status=open&size=5' | python3 -m json.tool
+# the API needs a signed-in session (cookie), like the browser
+pw=$(grep ^ANALYST_PASSWORD= .env | cut -d= -f2-)
+curl -s -c /tmp/siem.jar -H 'Content-Type: application/json' \
+     -d "{\"username\":\"analyst\",\"password\":\"$pw\"}" localhost:8080/api/login
+curl -s -b /tmp/siem.jar 'http://localhost:8080/api/overview?range=24h' | python3 -m json.tool | head -20
 ```
 Then in the browser: generate an attack (`hydra ... ssh://192.168.122.15`), watch the
 volume chart spike and a new alert appear within ~15s, click it, and **Acknowledge** it —
 the status sticks even after the next detector cycle.
+
+---
+
+## Stage 6 — Enrichment
+
+The detector enriches every alert's `source.ip` before writing it:
+
+| Data | Source | Refresh | Alert fields |
+|---|---|---|---|
+| Country | DB-IP "IP to Country Lite" (free, CC BY 4.0) | monthly | `source.geo.country_name`, `country_iso_code` |
+| Threat intel | FireHOL level1 + `detector/intel/local-blocklist.txt` | daily | `threat.intel.matched`, `threat.intel.source` |
+
+Both are downloaded on first start into the `intel-data` volume ([detector/intel.py](detector/intel.py))
+and the detector keeps working offline with the cached copies. FireHOL also lists
+private/bogon ranges; those are ignored so lab traffic is not flagged by accident.
+Private addresses show as "Private network".
+
+Rule **R010** (`{intel: blocklist}` filter) alerts on any event from a listed IP. For the
+demo, the local list flags the lab attacker `192.168.122.1`; remove that line outside the lab.
+
+## Correlation — incidents
+
+After each cycle [detector/correlate.py](detector/correlate.py) groups alerts from the last
+24 h into **incidents**:
+
+- Two alerts are linked when they share a **source IP** or **user** (or the same **host**
+  when one has no IP, e.g. a newly created account), and happened within **1 hour** of each other.
+- Linked alerts chain together (union-find); a group spanning **2+ rules** becomes an incident
+  in the `incidents` index, with the ATT&CK **kill chain** in the order it happened.
+- Severity is the highest alert severity, raised to **critical** at 3+ tactics.
+- New alerts join the existing incident; a **closed** incident that gains alerts is reopened.
+  Two incidents that turn out to be one attack are merged.
+
+## MITRE ATT&CK
+
+Every rule declares its techniques (`mitre:` in the YAML). Alerts carry
+`threat.technique.id/name` and `threat.tactic.name`; the console's **ATT&CK** view shows
+coverage across all 14 tactics with alert counts per technique.
+
+## Analyst workflow + SOC metrics
+
+In the console, alerts and incidents both support **Acknowledge / Close / Reopen**,
+**Assign to me**, and **notes**; every action is recorded in a **history** with who did
+it and when. The Overview shows:
+
+| Metric | Meaning |
+|---|---|
+| MTTD | mean time from the first malicious event to the alert |
+| MTTA | mean time from alert to acknowledged |
+| MTTR | mean time from alert to closed |
+| Untouched > 1h | `new` alerts nobody has looked at for over an hour |
+
+A closed alert whose attacker comes back raises a **new** alert instead of being silently
+folded into the closed one.
+
+## Security hardening
+
+| Control | How |
+|---|---|
+| Encryption in transit | OpenSearch REST and transport over TLS with a private CA ([scripts/setup-security.sh](scripts/setup-security.sh)); every client verifies the certificate |
+| Authentication | OpenSearch security plugin on; no anonymous access; demo certs/users disabled |
+| Least privilege | One account per service ([opensearch/security/roles.yml](opensearch/security/roles.yml)): `fluentbit` can only write `logs-*`, `detector` reads logs and writes alerts/incidents, `dashboard` reads logs and updates triage fields, `monitor` only checks health |
+| Analyst sign-in | SOC console requires login (OpenSearch account with the `soc_analyst` role); signed HttpOnly SameSite=Strict session cookie, 8 h lifetime |
+| Brute-force protection | 5 failed console logins per user or IP → 5-minute lockout |
+| Browser hardening | Content-Security-Policy (no inline scripts), `X-Frame-Options: DENY`, `nosniff`, no referrer |
+| Audit log | Failed logins, privilege denials and security changes go to `security-auditlog-*` |
+| Secrets | Random per-account passwords in `.env` (mode 600, gitignored); keys in `opensearch/certs/` (gitignored) |
+| Network | All ports bound to `127.0.0.1`; Fluent Bit's forward port only on the libvirt bridge |
+
+Change a password or role: edit `.env` / `opensearch/security/*.yml`, then
+`./scripts/setup-security.sh && ./scripts/setup-security.sh --apply`.
+
+Known gap: the lab VM → host Fluent Bit `forward` link is not encrypted (it stays on the
+private libvirt bridge).
+
+## Stage 9 — One-command demo
+
+```bash
+./lab/attacks/demo.sh            # ~2 minutes
+```
+
+[lab/attacks/demo.sh](lab/attacks/demo.sh) runs a full kill chain against the lab VM:
+web path scanning (R008, R010) → port scan (R003) → SSH brute force (R001) that succeeds
+(R002) → root login (R006) → ClickFix `curl | bash` (R009) → backdoor account (R004)
+added to sudo (R005), plus R007 outside business hours. It then prints the alerts and
+the correlated incident. The demo user is removed afterwards (`--no-cleanup` keeps it).
+
