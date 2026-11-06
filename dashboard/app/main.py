@@ -76,7 +76,8 @@ def set_status(alert_id: str, status: str = Query(...)):
 # ---- static frontend ------------------------------------------------------
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    # never cache the HTML shell, so updated ?v= asset tags always take effect
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
