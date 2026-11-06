@@ -43,13 +43,22 @@ write_files:
   - path: /etc/profile.d/siem-cmdlog.sh
     content: |
       if [ -n "${BASH:-}" ] && [ -n "${PS1:-}" ]; then
+        __siem_tty=$(tty 2>/dev/null) || __siem_tty=-
+        read -r __siem_src __siem_sport _ <<< "${SSH_CONNECTION:-}"
         __siem_log() {
-          local c
-          c=$(HISTTIMEFORMAT= history 1 | sed 's/^ *[0-9]* *//')
-          if [ -n "$c" ] && [ "$c" != "${__siem_last:-}" ]; then
-            logger -p auth.notice -t execsnoop "user=$USER cmd=$c"
-            __siem_last=$c
+          local rc=$? n c
+          read -r n c <<< "$(HISTTIMEFORMAT= history 1)"
+          # Dedup on the history NUMBER, not the text: a repeated command is logged again.
+          # First prompt of the session: history 1 is the previous session's last
+          # command, so just record a baseline instead of logging it.
+          if [ -z "${__siem_last+x}" ]; then __siem_last=$n; HISTCONTROL=; return $rc; fi
+          if [ -n "$c" ] && [ "$n" != "$__siem_last" ]; then
+            logger -p auth.notice -t execsnoop "user=$USER src=${__siem_src:-} sport=${__siem_sport:-} tty=$__siem_tty pid=$$ exit=$rc cwd=$PWD cmd=$c"
+            __siem_last=$n
           fi
+          # Record every command in history (no ignoredups/ignorespace evasion).
+          HISTCONTROL=
+          return $rc
         }
         case "$PROMPT_COMMAND" in *__siem_log*) ;; *) PROMPT_COMMAND="__siem_log;${PROMPT_COMMAND:-}" ;; esac
       fi

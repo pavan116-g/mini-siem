@@ -42,6 +42,9 @@
           "properties": {
             "name":         { "type": "keyword" },
             "pid":          { "type": "integer" },
+            "exit_code":    { "type": "integer" },
+            "tty":          { "type": "keyword" },
+            "working_directory": { "type": "keyword", "ignore_above": 1024 },
             "command_line": { "type": "keyword", "ignore_above": 4096 }
           }
         },
