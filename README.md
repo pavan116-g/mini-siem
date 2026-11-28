@@ -12,6 +12,13 @@ stage plan.
 > least-privilege account per service, analyst sign-in, and nothing bound to a
 > public interface. See [Security hardening](#security-hardening).
 
+> ⚠️ **For education and authorized testing only.** This repo includes attack
+> automation (Hydra brute force, Nmap scans, ClickFix-style commands) in
+> [`lab/attacks/`](lab/attacks/). Run it **only against the lab VM you create here**,
+> or systems you own or have written permission to test. Attacking anything else is
+> illegal. The lab VM uses deliberately weak passwords: never expose it to a real
+> network.
+
 ## Quick start
 
 ```bash
@@ -689,3 +696,6 @@ web path scanning (R008, R010) → port scan (R003) → SSH brute force (R001) t
 added to sudo (R005), plus R007 outside business hours. It then prints the alerts and
 the correlated incident. The demo user is removed afterwards (`--no-cleanup` keeps it).
 
+## License
+
+[MIT](LICENSE). Provided as-is, for learning; see the safety note at the top.
