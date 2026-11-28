@@ -1,0 +1,61 @@
+All the services (OpenSearch, Dashboards, Fluent Bit, detector, dashboard) run under **Docker Compose**, so you control them together. The lab VM is separate (it's a real VM, managed with `virsh`). Run these from `~/Documents/mini-siem`.
+
+## Everyday commands
+
+```bash
+cd ~/Documents/mini-siem
+
+# START everything
+docker compose up -d
+
+# STOP everything (keeps all data)
+docker compose stop
+
+# STATUS — see what's running
+docker compose ps
+```
+
+- `up -d` starts the containers in the background. First time after a reboot it may take ~30–60s for OpenSearch to go healthy before Dashboards/detector come up.
+- `stop` pauses the containers but **keeps your data** (indices, alerts). `up -d` later brings them back exactly as they were.
+
+## Just one or two services
+```bash
+# start only OpenSearch + the dashboard
+docker compose up -d opensearch dashboard
+
+# stop just the dashboard
+docker compose stop dashboard
+
+# restart one (e.g. after editing a rule)
+docker compose restart detector
+```
+Note: `dashboard` and `detector` depend on `opensearch`, so starting either will start OpenSearch too.
+
+## The lab VM (separate from Docker)
+```bash
+virsh -c qemu:///system start lab-vm        # power on
+virsh -c qemu:///system shutdown lab-vm     # graceful power off
+virsh -c qemu:///system domstate lab-vm     # check state
+```
+The VM does **not** auto-start on boot, so after a laptop restart you start it manually. You only need it running when you want to generate attack traffic (R001–R009 tests).
+
+## After a laptop reboot — the full "bring it up"
+```bash
+cd ~/Documents/mini-siem
+docker compose up -d                         # SIEM stack
+virsh -c qemu:///system start lab-vm         # lab VM (optional, for attacks)
+```
+Then open <http://localhost:8080>.
+
+## Shut down for the day
+```bash
+virsh -c qemu:///system shutdown lab-vm
+docker compose stop
+```
+
+## The URLs
+- Dashboard (your UI): <http://localhost:8080>
+- OpenSearch API: <http://localhost:9200>
+- OpenSearch Dashboards (debug UI): <http://localhost:5601>
+
+One caution: avoid `docker compose down -v`. Plain `down` removes the containers (data survives in volumes), but the **`-v` flag deletes the volumes too** — that wipes all your stored logs and alerts. Use `stop` for normal pausing.
