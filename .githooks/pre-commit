@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Block commits that contain secrets (AWS keys, private keys, tokens, ...).
+# Scans only what is staged. Enable once per clone:
+#   git config core.hooksPath .githooks
+# Install gitleaks: https://github.com/gitleaks/gitleaks/releases
+set -euo pipefail
+if ! command -v gitleaks >/dev/null; then
+  echo "pre-commit: gitleaks is not installed, refusing to commit unscanned changes." >&2
+  echo "Install it (see README) or, if you really must, commit with --no-verify." >&2
+  exit 1
+fi
+if ! gitleaks git --pre-commit --staged --redact --no-banner --log-level warn .; then
+  echo >&2
+  echo "pre-commit: gitleaks found a secret in the staged changes. Commit blocked." >&2
+  echo "Remove it (move it to .env, which is gitignored), then commit again." >&2
+  exit 1
+fi
