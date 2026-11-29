@@ -30,6 +30,13 @@ siem_dashboard:
     - index_patterns: ["alerts", "incidents"]
       allowed_actions: ["read", "write"]
 
+# AWS cloud collector (stage C2): write CloudTrail events into cloud-* only.
+siem_cloudcollector:
+  cluster_permissions: ["cluster_monitor", "cluster_composite_ops"]
+  index_permissions:
+    - index_patterns: ["cloud-*"]
+      allowed_actions: ["crud", "create_index", "indices:admin/mapping/put"]
+
 # Docker healthcheck: cluster health only.
 siem_monitor:
   cluster_permissions: ["cluster_monitor"]

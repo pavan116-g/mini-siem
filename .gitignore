@@ -34,3 +34,6 @@ opensearch/security/internal_users.yml
 *.tfvars
 crash.log
 *.plan
+
+# Local-only notes with real passwords (never commit)
+*.local.md

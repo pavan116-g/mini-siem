@@ -148,7 +148,32 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Stage C2: AWS CloudTrail -> cloud-* (read-only AWS key, cloud-* writer account).
+  cloud-collector:
+    build: ./cloud-collector
+    image: mini-siem/cloud-collector:0.1
+    container_name: cloud-collector
+    environment:
+      - OPENSEARCH_URL=https://opensearch:9200
+      - OPENSEARCH_USER=cloudcollector
+      - OPENSEARCH_PASSWORD=${CLOUDCOLLECTOR_PASSWORD}
+      - OPENSEARCH_CA=/certs/root-ca.pem
+      # read-only IAM user minisiem-collector (cloudtrail:LookupEvents only)
+      - AWS_ACCESS_KEY_ID=${AWS_COLLECTOR_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_COLLECTOR_SECRET_ACCESS_KEY}
+      - AWS_CLOUDTRAIL_REGIONS=${AWS_CLOUDTRAIL_REGIONS:-ap-southeast-2,us-east-1}
+      - AWS_ACCOUNT_LABEL=${AWS_ACCOUNT_LABEL:-account}
+      - POLL_INTERVAL=${CLOUD_POLL_INTERVAL:-60}
+    volumes:
+      - ./opensearch/certs/root-ca.pem:/certs/root-ca.pem:ro
+      - cloud-collector-state:/data             # per-region checkpoint
+    depends_on:
+      opensearch-init:
+        condition: service_completed_successfully   # cloud template exists first
+    restart: unless-stopped
+
 volumes:
   opensearch-data:                          # indices survive `docker compose down`
   fluent-bit-state:                         # Fluent Bit's file read positions
   intel-data:                               # GeoIP + blocklist downloads (Stage 6)
+  cloud-collector-state:                    # CloudTrail checkpoint (stage C2)
