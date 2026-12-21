@@ -27,13 +27,5 @@ lab/.cache/
 opensearch/certs/
 opensearch/security/internal_users.yml
 
-# OpenTofu (cloud/tofu): state holds the access key secrets; never commit it
-*.tfstate
-*.tfstate.*
-.terraform/
-*.tfvars
-crash.log
-*.plan
-
 # Local-only notes with real passwords (never commit)
 *.local.md

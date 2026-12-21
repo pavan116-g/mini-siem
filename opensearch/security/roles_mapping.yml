@@ -27,5 +27,3 @@ siem_monitor:
   users: ["monitor"]
 soc_analyst:
   users: ["analyst"]
-siem_cloudcollector:
-  users: ["cloudcollector"]

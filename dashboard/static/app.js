@@ -204,7 +204,7 @@ async function loadIncidents() {
 async function loadMitre() {
   const range = state.range === "15m" || state.range === "1h" ? "7d" : state.range;
   const d = await api(`/api/mitre?range=${range}`);
-  $("mitreMeta").textContent = `${d.rules.length} rules · ${d.technique_count} techniques · ${d.covered_tactics}/14 tactics · alerts in last ${d.range}`;
+  $("mitreMeta").textContent = `${d.rules.length} rules · ${d.technique_count} techniques · ${d.covered_tactics}/${d.tactics.length} tactics · alerts in last ${d.range}`;
   const max = Math.max(1, ...d.tactics.flatMap((c) => c.techniques.map((t) => t.alerts)));
   $("matrix").innerHTML = d.tactics.map((c) => `
     <div class="tactic ${c.techniques.length ? "" : "empty-tactic"}">

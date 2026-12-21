@@ -36,7 +36,7 @@ SEV_RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 # Enterprise ATT&CK tactic order: incidents list tactics in kill-chain order.
 TACTIC_ORDER = [
     "Reconnaissance", "Resource Development", "Initial Access", "Execution",
-    "Persistence", "Privilege Escalation", "Defense Evasion", "Credential Access",
+    "Persistence", "Privilege Escalation", "Stealth", "Defense Impairment", "Credential Access",
     "Discovery", "Lateral Movement", "Collection", "Command and Control",
     "Exfiltration", "Impact",
 ]
