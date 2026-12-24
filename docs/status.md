@@ -151,3 +151,23 @@ Backend (`dashboard/app/tickets.py`):
 1200px, nothing wraps, the live cards are the same height, there are no console
 errors, and reduced motion stops the blink and the packets. Still from the
 migration: "Closed · 7d: 30, +30 vs last week" (the import closed 30 tickets today).
+
+## Cloud stage: Azure (started 2026-12-25)
+
+The AWS account was closed by AWS over a verification problem, so the cloud
+extension moves to Azure.
+
+- **Account:** Pay-As-You-Go, billed in INR, no free credit and no spending
+  limit. Every resource in this stage must cost ₹0: resource group, service
+  principals, a custom role, Activity Log read through the REST API. No VMs,
+  storage, Log Analytics, Event Hubs or Key Vault.
+- **Budget:** `minisiem-budget`, ₹200/month, emails at 25% and 75% of actual
+  spend and 100% of forecast. It alerts only; it does not stop charges.
+- **Tools:** Azure CLI 2.94.1 and OpenTofu 1.13.13, installed under `~/.local`.
+- **Plan:** OpenTofu baseline in `cloud/tofu/` (`azurerm` + `azuread`):
+  `minisiem-rg`, a collector service principal limited to reading the
+  Activity Log, a honeytoken service principal with no permissions. Then a
+  collector polling the Activity Log into `cloud-*`, and detection rules.
+- **Known limit:** the Activity Log records writes only, and Entra sign-in logs
+  need a P1 licence through the API, so honeytoken use is seen when the
+  credential tries to change something, not when it only reads.
