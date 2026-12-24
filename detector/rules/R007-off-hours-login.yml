@@ -1,6 +1,7 @@
 id: R007
 name: Off-hours login
 description: A successful login outside configured business hours.
+logic: "A successful SSH login outside 09:00-18:00 Asia/Kolkata"   # human-readable; copied onto tickets
 severity: low
 type: match
 enabled: true

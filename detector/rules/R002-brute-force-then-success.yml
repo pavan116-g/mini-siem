@@ -1,6 +1,7 @@
 id: R002
 name: SSH brute force then success
 description: A brute-force burst followed by a successful login from the same IP - likely a compromised account.
+logic: "10 or more failed SSH logins from one IP, then a successful login from the same IP within 10 minutes"   # human-readable; copied onto tickets
 severity: critical
 type: sequence
 enabled: true

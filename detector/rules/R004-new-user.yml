@@ -1,6 +1,7 @@
 id: R004
 name: New user created
 description: A new local user account was created.
+logic: "Any new local user account (useradd)"   # human-readable; copied onto tickets
 severity: medium
 type: match
 enabled: true

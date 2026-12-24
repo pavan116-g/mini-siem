@@ -18,6 +18,7 @@ from correlate import correlate
 from engine import ENGINES, write_alert
 from intel import INTEL
 from osclient import OpenSearch
+from tickets import create_or_update_ticket
 
 logging.basicConfig(
     level=_os.environ.get("LOG_LEVEL", "INFO"),
@@ -80,6 +81,12 @@ def evaluate(rules: list[dict], client: OpenSearch) -> None:
                 log.exception("failed to write alert for %s", rule["id"])
                 continue
             total_new += created
+            try:  # every alert also opens (or extends) a ticket
+                tid, what = create_or_update_ticket(client, cand, alert_id)
+                if what != "unchanged":
+                    log.warning("ticket %s %s (%s)", tid, what, rule["id"])
+            except Exception:
+                log.exception("failed to create/update ticket for %s", rule["id"])
             log.log(
                 logging.WARNING if created else logging.INFO,
                 "%s %s (count=%d, id=%s)",

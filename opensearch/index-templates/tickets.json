@@ -1,0 +1,157 @@
+{
+  "index_patterns": [
+    "minisiem-tickets"
+  ],
+  "priority": 100,
+  "_meta": {
+    "description": "MiniSIEM tickets: every alert opens or extends a ticket (TKT-0001...)."
+  },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": "true",
+      "properties": {
+        "id": {
+          "type": "keyword"
+        },
+        "group_key": {
+          "type": "keyword"
+        },
+        "status": {
+          "type": "keyword"
+        },
+        "severity": {
+          "type": "keyword"
+        },
+        "rule_id": {
+          "type": "keyword"
+        },
+        "rule_name": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword"
+            }
+          }
+        },
+        "rule_logic": {
+          "type": "text"
+        },
+        "summary": {
+          "type": "text"
+        },
+        "host": {
+          "type": "keyword"
+        },
+        "mitre": {
+          "properties": {
+            "id": {
+              "type": "keyword"
+            },
+            "name": {
+              "type": "keyword"
+            },
+            "tactic": {
+              "type": "keyword"
+            }
+          }
+        },
+        "mitre_ids": {
+          "type": "keyword"
+        },
+        "risk_objects": {
+          "properties": {
+            "type": {
+              "type": "keyword"
+            },
+            "value": {
+              "type": "keyword"
+            }
+          }
+        },
+        "evidence": {
+          "properties": {
+            "more": {
+              "type": "integer"
+            },
+            "lines": {
+              "properties": {
+                "ts": {
+                  "type": "date"
+                },
+                "line": {
+                  "type": "text",
+                  "index": false
+                },
+                "outcome": {
+                  "type": "keyword"
+                },
+                "action": {
+                  "type": "keyword"
+                }
+              }
+            }
+          }
+        },
+        "event_count": {
+          "type": "integer"
+        },
+        "first_seen": {
+          "type": "date"
+        },
+        "last_seen": {
+          "type": "date"
+        },
+        "created_at": {
+          "type": "date"
+        },
+        "updated_at": {
+          "type": "date"
+        },
+        "data_source": {
+          "type": "keyword"
+        },
+        "risk_score": {
+          "type": "integer"
+        },
+        "risk_reason": {
+          "type": "text"
+        },
+        "privileged_group": {
+          "type": "keyword"
+        },
+        "assignee": {
+          "type": "keyword"
+        },
+        "acknowledged_at": {
+          "type": "date"
+        },
+        "closed_at": {
+          "type": "date"
+        },
+        "resolution": {
+          "type": "keyword"
+        },
+        "alert_ids": {
+          "type": "keyword"
+        },
+        "activity": {
+          "properties": {
+            "time": {
+              "type": "date"
+            },
+            "who": {
+              "type": "keyword"
+            },
+            "text": {
+              "type": "text"
+            }
+          }
+        }
+      }
+    }
+  }
+}

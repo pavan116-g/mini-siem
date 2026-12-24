@@ -83,6 +83,9 @@ def install(app: FastAPI, static_dir: pathlib.Path) -> None:
                 resp = RedirectResponse("/login", status_code=303)
         else:
             resp = await call_next(request)
+        if path.startswith("/static/") and not path.startswith("/static/fonts/"):
+            # JS is split into ES modules (no ?v= tags on imports): always revalidate (cheap 304s)
+            resp.headers["Cache-Control"] = "no-cache"
         resp.headers["Content-Security-Policy"] = CSP
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["X-Content-Type-Options"] = "nosniff"

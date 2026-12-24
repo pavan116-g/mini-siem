@@ -1,6 +1,7 @@
 id: R006
 name: Root login via SSH
 description: A successful SSH login as root. Direct root SSH should normally be disabled.
+logic: "Any successful SSH login as root"   # human-readable; copied onto tickets
 severity: high
 type: match
 enabled: true

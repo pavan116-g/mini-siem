@@ -1,6 +1,7 @@
 id: R008
 name: Suspicious URL requested
 description: A web request to a sensitive path or a known attack/scan pattern (nginx).
+logic: "A web request for a sensitive path or scanner pattern (/.env, /.git, wp-login, ../ ...)"   # human-readable; copied onto tickets
 severity: medium
 type: match
 enabled: true

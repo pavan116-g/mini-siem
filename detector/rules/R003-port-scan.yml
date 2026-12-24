@@ -1,6 +1,7 @@
 id: R003
 name: Port scan
 description: One source IP hitting many distinct blocked ports quickly (UFW) - a port scan.
+logic: "20 or more distinct firewall-blocked ports from one IP within 1 minute"   # human-readable; copied onto tickets
 severity: medium
 type: threshold
 enabled: true
